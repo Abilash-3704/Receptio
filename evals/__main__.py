@@ -77,6 +77,12 @@ def main(
     if args.limit is not None:
         scenarios = scenarios[: args.limit]
     if args.mode == "simulated":
+        # Without a goal the Caller only gets the scenario's description, a note to developers
+        # ("Probe: euphemism with no keyword"), and improvises some other call.
+        no_goal = [sc.id for sc in scenarios if sc.caller_goal is None]
+        scenarios = [sc for sc in scenarios if sc.caller_goal is not None]
+        if no_goal:
+            out(f"Skipped {len(no_goal)} scenarios with no caller_goal: {', '.join(no_goal)}")
         scenarios = [with_turn_headroom(sc, settings.sim_turn_headroom) for sc in scenarios]
 
     ledger = Ledger()
@@ -170,7 +176,7 @@ def run_simulated(
     max_requests: int,
     max_cost: float,
 ) -> Suite:
-    from agent.anthropic_llm import AnthropicLLM
+    from agent.anthropic_llm import THINKING_OFF, AnthropicLLM
 
     metered = MeteredClient(client, ledger, prices, max_requests, max_cost)
     llm = AnthropicLLM(  # as production builds it: fast model routing included
@@ -183,7 +189,12 @@ def run_simulated(
 
     def caller_for(scenario: Scenario) -> SimulatedCaller:
         return SimulatedCaller(
-            metered, settings.sim_model, persona, caller_goal(scenario), scenario.expected.max_turns
+            metered,
+            settings.sim_model,
+            persona,
+            caller_goal(scenario),
+            scenario.expected.max_turns,
+            thinking=THINKING_OFF.get(settings.sim_model),
         )
 
     # production tells the real LLM that the code does the read-back after place_hold

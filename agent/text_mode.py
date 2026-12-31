@@ -41,6 +41,7 @@ from agent.escalation import (
     forced_kind,
     phone_in,
     unavailable_reason,
+    usable_phone,
 )
 from agent.faq import (
     MEDICAL_REASON,
@@ -91,6 +92,7 @@ class TurnProfile:
 
 
 MAX_STEPS_PER_TURN = 8
+MAX_REASON_CHARS = 200  # the backend refuses a longer Escalation reason
 STUCK = "I'm sorry, I'm having trouble with that. Could you say it again?"
 # A tool call or result written out as text. The LLM does this when it copies how the transcript
 # used to show them; it must never be spoken.
@@ -103,6 +105,10 @@ TOOL_FILLER = {
     "check_availability": "Let me check the schedule.",
     "identify_patient": "Let me look that up.",
     "record_patient": "One moment.",
+    # The first steps of a cancel or reschedule: more requests always follow (four in a row on call
+    # 22, 4.7 s of silence, because only the third tool had a phrase).
+    "select_appointment": "One moment.",
+    "start_reschedule": "One moment.",
     "confirm_appointment": "One moment.",
     "cancel_appointment": "One moment.",
 }
@@ -532,7 +538,7 @@ class TextCall:
         Handoff, because the Call itself cannot go on unrecorded."""
         spoken: list[str] = []
         self._tools.release_hold()
-        phone = self._state.patient_phone
+        phone = usable_phone(self._state.patient_phone)
         if phone is None:
             self._state.callback_reason = RECORDING_OBJECTION_REASON
             self._state.number_asks = 1
@@ -585,7 +591,7 @@ class TextCall:
             state.safety_level = EMERGENCY
             self._tools.release_hold()
             state.callback_reason = None
-            phone = state.patient_phone or phone_in(caller_text)
+            phone = usable_phone(state.patient_phone) or phone_in(caller_text)
             try:
                 self._record_escalation(EMERGENCY_REASON, phone, key="emergency", speak=False)
             except httpx.HTTPError:
@@ -611,7 +617,7 @@ class TextCall:
         state = self._state
         # Any Escalation ends scheduling: the Hold goes back at once rather than lapsing.
         self._tools.release_hold()
-        phone = state.patient_phone or phone
+        phone = usable_phone(state.patient_phone) or phone
         try:
             status = self._twice(lambda: self._backend.get("/clinic-status"))
             status.raise_for_status()
@@ -648,7 +654,12 @@ class TextCall:
         a later request with different facts (a number the first attempt lacked) is not refused
         as a reuse of the key. Raises `httpx.HTTPError` if the backend still did not answer after
         one retry."""
-        body = {"reason": reason, "caller_phone": phone, "kind": forced_kind(reason)}
+        phone = usable_phone(phone)
+        body = {
+            "reason": reason[:MAX_REASON_CHARS],
+            "caller_phone": phone,
+            "kind": forced_kind(reason),
+        }
         digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:12]
         response = self._twice(
             lambda: self._backend.post(
@@ -747,7 +758,7 @@ class TextCall:
         so staff can finish what was started. It is recorded after the Call is ended, so the Call
         keeps its dropped outcome (the backend marks a Call escalated only if an Escalation exists
         when it ends). Without a number there is nobody to ring: only the outcome is stored."""
-        phone = self._state.patient_phone
+        phone = usable_phone(self._state.patient_phone)
         if phone is None:
             return
         try:

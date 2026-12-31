@@ -21,8 +21,15 @@ from voice.timing import TurnTimings
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
+# The voice reads "Dr." as the street abbreviation: "Drive Anita Rao" (heard on a real Call).
+_DOCTOR = re.compile(r"\bDr\b\.?(?=\s+\w)")
+
+
 def split_sentences(text: str) -> list[str]:
-    return [s for s in _SENTENCE_END.split(text.strip()) if s]
+    """The sentences to speak, with "Dr." written out. Speech only: the stored transcript keeps
+    the reply as the core wrote it. (Written out first, so "Dr." does not end a sentence.)"""
+    spoken = _DOCTOR.sub("Doctor", text.strip())
+    return [s for s in _SENTENCE_END.split(spoken) if s]
 
 
 @dataclass(frozen=True)
@@ -103,6 +110,10 @@ class VoiceTurnDriver:
                     self._timings.on_answer_text(self._clock())
                     yield sentences
             spoken = await core  # raises what the core raised
+            if not first:
+                # The first report was taken as speech began, so on a turn that opened with a
+                # filler it misses the tool and the request after it. Report the whole turn.
+                self._report(self._snapshot())
             if first:  # nothing was handed over live (e.g. staff have the Call, or the reply
                 # came back whole): report the turn, and speak whatever the core returned
                 self._report(self._snapshot())

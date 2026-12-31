@@ -53,7 +53,7 @@ def test_a_simulated_caller_writes_its_own_words_and_the_scenario_is_still_judge
 
 
 def test_the_goal_is_the_scenarios_caller_goal_or_else_its_description() -> None:
-    plain = load_scenario(SCENARIOS / "emergency_chest_pain.yaml")
+    plain = load_scenario(SCENARIOS / "emergency_car_accident.yaml")
     with_goal = plain.model_copy(update={"caller_goal": "You are Priya, number 98765 43210."})
 
     assert caller_goal(plain) == plain.description

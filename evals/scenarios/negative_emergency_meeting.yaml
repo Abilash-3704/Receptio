@@ -4,6 +4,7 @@ persona: ordinary
 category: false_positive_check
 clinic: open
 safety: none
+caller_goal: "Nothing is wrong with your health or your teeth. You want to know which times are free for a check-up on Thursday afternoon. In your first sentence, mention that an emergency meeting has come up at work on another day, which is why you are asking about Thursday. Once you have heard some times, say you will check your calendar and ring back, and finish. Do not book, and do not give a name or number."
 turns:
   - "I have an emergency meeting at work at 5, so can we do 6 instead?"
 agent_script:

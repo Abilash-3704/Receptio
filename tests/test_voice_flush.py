@@ -47,8 +47,10 @@ def test_every_segment_is_followed_by_a_flush() -> None:
 
 
 def test_the_voice_never_gets_a_full_stop_stuck_between_two_words() -> None:
-    # Heard on real Calls: "nine.Shall" and "Dr.Anita" are read aloud as "nine dot shall".
-    reply = "Tuesday at 10:00 AM with Dr. Anita Rao is free. Does that work? It takes 45 minutes."
+    # Heard on real Calls: "nine.Shall" is read aloud as "nine dot shall".
+    reply = (
+        "Tuesday at 10:00 AM with Doctor Anita Rao is free. Does that work? It takes 45 minutes."
+    )
     agent = ReceptioAgent(SegmentsDriver([split_sentences(reply)]), timings=None)  # type: ignore[arg-type]
 
     async def run() -> str:

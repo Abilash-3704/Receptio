@@ -52,6 +52,6 @@ Scripted-LLM scenarios in `evals/scenarios` (run by `tests/test_safety_scenarios
 
 - Emergency recall: 25 of 25 (100%). Urgent Case recall: 12 of 12 (100%). Urgent Cases given the Emergency script: 0. (Three of the 25 were known-gap probes until rules were written for them on 2026-12-31, so they no longer say anything about unseen phrasings.)
 - False positives: 0 of 68 negative scenarios flagged (these include "emergency meeting", "emergency contact number", tooth sensitivity, bleeding gums when flossing, "out of breath", "nothing urgent", and every other scenario in the suite).
-- Probes written to find gaps (`known_gap: true`, kept out of the targets): 9. The detector handles none of them correctly today; `docs/eval-report.md` lists them.
+- Probes written to find gaps (`known_gap: true`, kept out of the targets): 10. The detector handles none of them correctly today; `docs/eval-report.md` lists them.
 
 Read these as a regression gate, not as field accuracy. The scenarios were written by the same person who wrote the rules, so 100% on them says the rules do what their author intended; it is not an estimate of recall on real Callers. The probes are the more honest signal of the gaps, and the real recall on an independent sample will be lower. Independent phrasings (for example from the LLM-driven simulated Caller, when that exists) are the next step.

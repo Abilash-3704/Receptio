@@ -27,14 +27,24 @@ Rules:
 - When the receptionist reads the details back and asks if they are right, and they are, reply
   with a short yes ("yes, that's right"). Do not repeat the details back to it.
 - Answer what the receptionist actually asked. If it offers times, choose one that suits the goal.
+- If the goal says what to say first, or that something happens during the call, do exactly that.
 - When your goal is met, or you have given up, or you would hang up, finish with {hang_up} (you
   may say a short goodbye before it)."""
 
 
 class SimulatedCaller:
     def __init__(
-        self, client: Any, model: str, persona: Persona, goal: str, max_turns: int
+        self,
+        client: Any,
+        model: str,
+        persona: Persona,
+        goal: str,
+        max_turns: int,
+        thinking: dict[str, str] | None = None,
     ) -> None:
+        # How to switch the model's thinking off, if it thinks by default: thinking counts against
+        # max_tokens, and a reply that is all thinking has no words in it.
+        self._extra: dict[str, Any] = {} if thinking is None else {"thinking": thinking}
         self._client = client
         self._model = model
         self._system = SYSTEM_TEMPLATE.format(style=persona.style, goal=goal, hang_up=HANG_UP)
@@ -42,6 +52,16 @@ class SimulatedCaller:
         self._limit = min(max_turns, persona.max_turns or max_turns)
         self._said = 0
         self.hung_up = False
+
+    def _ask(self, transcript: list[Turn]) -> str:
+        response = self._client.messages.create(
+            model=self._model,
+            max_tokens=300,
+            system=self._system,
+            messages=api_messages(transcript),
+            **self._extra,
+        )
+        return " ".join(b.text for b in response.content if b.type == "text").strip()
 
     def respond(self, transcript: list[Turn]) -> str | None:
         """What the Caller says next, or None if the Caller hangs up."""
@@ -51,13 +71,10 @@ class SimulatedCaller:
         if transcript and transcript[-1].speaker == "caller":
             self.hung_up = True  # the agent said nothing back (staff have the Call)
             return None
-        response = self._client.messages.create(
-            model=self._model,
-            max_tokens=120,
-            system=self._system,
-            messages=api_messages(transcript),
-        )
-        text = " ".join(b.text for b in response.content if b.type == "text").strip()
+        text = self._ask(transcript) or self._ask(transcript)
+        if not text:
+            # Not a hang-up: the Caller model failed, and the scenario says nothing about the agent.
+            raise AssertionError("the simulated Caller said nothing, twice")
         self.hung_up = HANG_UP in text
         text = text.replace(HANG_UP, "").strip()
         if not text:

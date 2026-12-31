@@ -3,6 +3,8 @@ Tested with a fake client, never a real API."""
 
 from pathlib import Path
 
+import pytest
+
 from agent.text_mode import Turn
 from evals.personas import Persona, load_personas
 from evals.simulated_caller import HANG_UP, SimulatedCaller
@@ -103,3 +105,10 @@ def test_a_custom_personas_file_can_add_a_persona(tmp_path: Path) -> None:
     path.write_text("- name: whisperer\n  style: Speaks very softly and mumbles.\n")
 
     assert set(load_personas(path)) == {"whisperer"}
+
+
+def test_a_caller_model_that_says_nothing_is_asked_again_and_never_passes_for_a_hang_up() -> None:
+    assert make(FakeAnthropic(replies("", "Hello"))).respond([Turn("agent", "Hi")]) == "Hello"
+
+    with pytest.raises(AssertionError, match="simulated Caller said nothing"):
+        make(FakeAnthropic(replies("", ""))).respond([Turn("agent", "Hi")])

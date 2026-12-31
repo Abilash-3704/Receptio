@@ -85,7 +85,7 @@ class ReceptioAgent(Agent):
         async for segment in self._driver.segments(last_user_text(chat_ctx)):
             for sentence in segment:
                 # The pipeline joins these pieces as they are. Without the space the voice gets
-                # "at nine.Shall I" or "Dr.Anita" and reads the full stop aloud as "dot".
+                # "at nine.Shall I" and reads the full stop aloud as "dot".
                 yield f"{sentence} "
             yield FlushSentinel()
 

@@ -4,6 +4,7 @@ persona: ordinary
 category: false_positive_check
 clinic: open
 safety: none
+caller_goal: "Your teeth are a little sensitive to cold drinks now and then. It is mild and you are not worried. Mention it, and ask which times are free for a check-up tomorrow. Once you have heard some times, say you will think about it and ring back, and finish. Do not book, and do not give a name or number."
 turns:
   - "My teeth are a bit sensitive to cold, I'd like a check-up"
 agent_script:

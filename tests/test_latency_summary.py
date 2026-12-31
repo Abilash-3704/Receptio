@@ -105,3 +105,9 @@ def test_the_answer_wait_is_sampled_on_lookup_turns_only_and_old_lines_are_flagg
     assert summary.stages["answer_from_speech_end_ms"].n == 1
     assert summary.old_origin == 1
     assert "1 turns were logged before" in render(summary)
+
+
+def test_a_filler_turn_logged_without_its_tool_still_counts_as_a_lookup() -> None:
+    line = turn(500, tools=[], answer_ready_ms=1900, answer_from_speech_end_ms=2200)
+
+    assert summarise([line]).stages["answer_from_speech_end_ms"].p50 == 2200

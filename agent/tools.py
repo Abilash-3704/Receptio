@@ -14,7 +14,7 @@ from agent.escalation import TOO_SOON_REASON
 from agent.faq import NO_ANSWER_REASON, NO_ANSWER_SPEECH
 from agent.llm import ToolSpec
 from agent.safety import EMERGENCY, URGENT
-from agent.times import resolve, say_date
+from agent.times import Resolution, resolve, say_date
 from backend.app.clock import CLINIC_TZ, Clock, system_clock
 from backend.app.redaction import remember_name
 
@@ -312,7 +312,10 @@ class ToolBox:
                 )
 
         now = self._clock().astimezone(CLINIC_TZ)
-        resolution = resolve(when or date or "", now)
+        try:
+            resolution = resolve(when or date or "", now)
+        except OverflowError:  # "in 9999999 days": past the last date there is
+            resolution = Resolution(unparsed=True)
         if resolution.unparsed:
             return ToolResult(False, {"error": "not a time I can read: ask the Caller for a day"})
         if resolution.needs_day:

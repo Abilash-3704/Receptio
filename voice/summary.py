@@ -7,6 +7,7 @@ import json
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from typing import Any
 
 # Only sampled on turns that used a tool: the wait a filler ("One moment.") hides.
 LOOKUP_ANSWER = "answer_from_speech_end_ms"
@@ -19,6 +20,7 @@ STAGES = (
     "total_from_speech_end_ms",
     LOOKUP_ANSWER,
 )
+FILLER_GAP_MS = 100
 MIN_TURNS = 20  # the ticket's bar for a latency summary
 
 
@@ -49,6 +51,15 @@ class Summary:
         return self.completed >= MIN_TURNS
 
 
+def waited_on_a_tool(record: dict[str, Any]) -> bool:
+    """The turn names a tool, or its answer came clearly after its first words, which means a
+    filler covered a lookup (lines written before 2026-12-31 13:45 IST left the tool out then)."""
+    first, answer = record.get("llm_first_token_ms"), record.get("answer_ready_ms")
+    return bool(record.get("tools")) or (
+        first is not None and answer is not None and answer - first > FILLER_GAP_MS
+    )
+
+
 def summarise(lines: Iterable[str]) -> Summary:
     summary = Summary()
     samples: dict[str, list[int]] = {stage: [] for stage in STAGES}
@@ -71,7 +82,7 @@ def summarise(lines: Iterable[str]) -> Summary:
         if "vad_silence_ms" not in record:
             summary.old_origin += 1
         for stage in STAGES:
-            if stage == LOOKUP_ANSWER and not record.get("tools"):  # pyright: ignore[reportUnknownMemberType]
+            if stage == LOOKUP_ANSWER and not waited_on_a_tool(record):  # pyright: ignore[reportUnknownArgumentType]
                 continue
             value = record.get(stage)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             if isinstance(value, int | float):

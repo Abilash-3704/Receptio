@@ -11,7 +11,16 @@ from typing import Any, cast
 import anthropic
 
 from agent.config import AgentSettings
-from agent.llm import LLMError, LLMTurn, LLMUsage, Message, Say, Step, UseTool
+from agent.llm import (
+    LLMError,
+    LLMTurn,
+    LLMUsage,
+    Message,
+    Say,
+    Step,
+    UseTool,
+    input_tokens_of,
+)
 
 SYSTEM_PROMPT = """You are the receptionist for a dental clinic, speaking with a Caller. You are
 an AI. Keep replies short and natural: they are spoken aloud.
@@ -135,7 +144,7 @@ class AnthropicLLM:
         if usage is not None:
             self.last_usage = LLMUsage(
                 model,
-                int(usage.input_tokens),
+                input_tokens_of(usage),
                 int(usage.output_tokens),
                 round((time.monotonic() - started) * 1000),
             )
