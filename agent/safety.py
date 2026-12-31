@@ -335,6 +335,12 @@ def _negated(words: list[str], start_word: int) -> bool:
     return any(word in _NEGATIONS for word in window)
 
 
+# "She isn't having any trouble breathing": the symptom is ruled out, however far back the "not" is.
+_NOT_ANY = re.compile(
+    r"\b(no|not|isnt|arent|wasnt|dont|doesnt|didnt|hasnt|havent|without) (\w+ ){0,2}any $"
+)
+
+
 def detect(text: str) -> str | None:
     """EMERGENCY, URGENT or None for what the Caller just said. An Emergency wins over an Urgent
     Case in the same turn."""
@@ -345,7 +351,10 @@ def detect(text: str) -> str | None:
         if level in found:
             continue
         for match in pattern.finditer(normalised):
-            start_word = len(normalised[: match.start()].split())
+            before = normalised[: match.start()]
+            if _NOT_ANY.search(before):
+                continue
+            start_word = len(before.split())
             if negatable and _negated(words, start_word):
                 continue
             found.add(level)

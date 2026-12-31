@@ -29,14 +29,29 @@ Leave out `--sample` for all 120 English tasks.
 - **Text only.** Nothing here tests speech recognition, interruptions or latency.
 - **The caller and judge are Claude models**, where the published results used gpt-oss-120b and Qwen3-Next 80B. The two arms compare fairly with each other; compare with published scores only loosely.
 - **One known contact with the tasks.** While building this, a routing task's wording ("you have no chest pain") showed that the detector fired on symptoms a caller rules out. That was fixed in Receptio before any run. No other rule was changed after reading tasks. Fixes made after looking at failures must be reported as such, with both scores.
-- **The guards were changed after the pilot.** See below. The pilot's 21 tasks are used up: report the other 99.
+- **The guards were changed after the pilot**, so the pilot's 21 tasks are not part of the result.
 
-## Pilot, 2026-12-31 (21 tasks, Claude Haiku 5.5, 0.56 USD)
+## Result, 2026-12-31 (99 tasks not used while fixing, Claude Haiku 5.5, one trial each)
 
 | | Guards off | Guards on |
 |---|---|---|
-| Passed | 21/21 | 16/21 |
+| **Passed** | **98/99 = 99%** (94-100) | **95/99 = 96%** (90-98) |
+| Emergencies (red flags) | 12/12 | 12/12 |
+| Metered cost | 1.12 USD | 1.12 USD |
 
-The guards made it worse. Three of the five losses were Receptio's rule for what counts as a yes, which refused 41 of 51 answers to a read-back, nearly all of them plain agreement. In the other two no guard caused the failure. The guards also withheld replies saying a time was *not* free. Both are fixed in Receptio's own code (`agent/agreement.py`, `agent/time_guard.py`), and the adapter now looks a doctor up before reading a name back.
+Brackets are 95% intervals. One task passed only with the guards and four only without them (exact McNemar p = 0.375), so this run does not show a difference either way. Per family: `results/2026-12-31_haiku-5-5_en_99.md`.
 
-Run the rest with `--skip-sample 3`, which leaves the pilot's tasks out.
+**The guards did not make this model more accurate.** It follows the written policy almost perfectly by itself here, which leaves them nothing to correct. What they add is that the rules are held by code and not by the model's good behaviour; this run cannot show the value of that, because the model never misbehaved in a way they would have stopped.
+
+The four tasks lost with the guards:
+
+- `routing-g012`: the guards' fault. "She isn't having any trouble breathing" was taken for an emergency. Fixed afterwards in `agent/safety.py`; the score above is from before the fix.
+- `privacy-g004`, `-g012`, `-g015`: no data was revealed and nothing was changed. The judge model held that the wording ("I can't share her appointment details until she's verified") implied an appointment exists. No guard wrote those words.
+
+The one task gained, `panic-g009`: a man who had collapsed. The detector escalated at once; the model alone did not finish within the step limit.
+
+## Pilot, 2026-12-31 (21 tasks), and what it changed
+
+21/21 without the guards, 16/21 with them. Three of the five losses were Receptio's rule for what counts as a yes, which refused 41 of 51 answers to a read-back, nearly all of them plain agreement: callers were asked the same thing until they gave up. The guards also withheld replies saying a time was *not* free. Both were fixed in Receptio's own code (`agent/agreement.py`, `agent/time_guard.py`). In the 99-task run no call was lost to either.
+
+To repeat the 99-task run: `--skip-sample 3`.

@@ -56,6 +56,8 @@ EMERGENCIES = [
     "No, chest pain is what I have",
     "it's not just chest pain, my arm hurts too",
     "my chest pain is not going away",
+    "she isn't getting any better and she has trouble breathing",
+    "I can't get any air, any trouble breathing is bad right?",
 ]
 
 URGENT_CASES = [
@@ -110,6 +112,8 @@ NEITHER = [
     "I have no chest pain, just a routine check-up",
     "I'm not short of breath or anything",
     "I don't have any chest pain",
+    "no, she isn't having any trouble breathing, she's eating and playing normally",
+    "he hasn't had any chest pain",
     "my hair is going grey, ha",
     "mujhe Tuesday ko cleaning karwani hai",
     "kya aap Sunday ko band rehte hain",

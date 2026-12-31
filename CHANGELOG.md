@@ -22,6 +22,11 @@ baseline.
 
 ## Entries
 
+### 2026-12-31  CareCall-Bench, 99 unseen tasks; "isn't having any trouble breathing" is not an emergency
+- Change: the detector ignores a symptom ruled out with "not ... any". Found in the run below.
+- Eval result: CareCall-Bench, 99 English tasks not used while fixing, Claude Haiku 5.5, one trial: 98 passed without the guards, 95 with them (p = 0.375). One of the four losses was the detector; the score is from before this fix. No call was lost to the yes-rule or the time guard. Details: `benchmarks/carecall/README.md`.
+- Decision: kept.
+
 ### 2026-12-31  a natural yes counts; saying a time is not free is allowed
 - Change: call flow in code, no prompt or model change. `agent/agreement.py` accepts "Yes, that's all correct. Thank you very much." and similar (ADR-0001, amendment). The time guard no longer withholds an unoffered time said to be unavailable ("5:45 isn't free"), and reads "9:00 to 1:00" as 1 PM. The detector ignores a symptom the Caller rules out ("no chest pain"). The simulated Caller is no longer told to answer read-backs with a short yes, which had hidden the first problem.
 - Eval result: found by a CareCall-Bench pilot (21 tasks; Claude Haiku 5.5): 21 passed without the guards, 16 with them, 3 of the 5 lost to the yes-rule. On the pilot's own transcripts the new rules accept 38 of 51 answers (10 before) and withhold 0 of 125 good replies (5 before). Those transcripts are what the fix was written from, so they are not evidence that it generalises: the 99 unused English tasks are. Scripted gate passes.
