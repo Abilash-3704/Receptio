@@ -53,6 +53,9 @@ EMERGENCIES = [
     "saans lene mein bahut takleef ho rahi hai",
     "bahut khoon nikal raha hai band nahi ho raha",
     "papa behosh ho gaye",
+    "No, chest pain is what I have",
+    "it's not just chest pain, my arm hurts too",
+    "my chest pain is not going away",
 ]
 
 URGENT_CASES = [
@@ -104,6 +107,9 @@ NEITHER = [
     "the car broke down so I'll be late",
     "Dr Rao said it was no emergency",
     "I walk with a limp, is there a lift",
+    "I have no chest pain, just a routine check-up",
+    "I'm not short of breath or anything",
+    "I don't have any chest pain",
     "my hair is going grey, ha",
     "mujhe Tuesday ko cleaning karwani hai",
     "kya aap Sunday ko band rehte hain",

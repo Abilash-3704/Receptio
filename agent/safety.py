@@ -53,6 +53,9 @@ def _rule(pattern: str) -> re.Pattern[str]:
 
 
 _NOSE = r"(?! (through|out of) (my |his |her )?nose)"
+# A symptom the Caller rules out ("no chest pain, just a check-up"). Only a word right before it
+# counts, so "it's not just chest pain" and "No, chest pain" still fire.
+_RULED_OUT = r"(?<!\bno )(?<!\bnot )(?<!\bwithout )(?<!\bdont have )(?<!\bdont have any )"
 _BREATHE = r"(breathe|breathing|breath)"
 
 # (level, pattern, negatable). `negatable`: a "no"/"not"/"nothing" just before the match cancels
@@ -78,7 +81,7 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
     (
         EMERGENCY,
         _rule(
-            r"\b(short of breath|shortness of breath|gasping|gasp for|choking|choke[sd]?|suffocat\w*|wheezing)\b"
+            rf"{_RULED_OUT}\b(short of breath|shortness of breath|gasping|gasp for|choking|choke[sd]?|suffocat\w*|wheezing)\b"
         ),
         False,
     ),
@@ -206,7 +209,7 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
     (
         EMERGENCY,
         _rule(
-            r"\b(heart attack|chest pain|pain in (my|his|her) chest|chest (tightness|pressure)|cardiac arrest)\b"
+            rf"{_RULED_OUT}\b(heart attack|chest pain|pain in (my|his|her) chest|chest (tightness|pressure)|cardiac arrest)\b"
         ),
         False,
     ),
