@@ -2,7 +2,7 @@
 
 What was slow, what was found, what was changed, and what has and has not been measured. Companion to `docs/latency-budget.md` (the measurement definitions) and `CHANGELOG.md` (the model and prompt change log).
 
-**Target** (`docs/metrics.md`): p50 under 800 ms, p95 under 1500 ms from the end of the Caller's speech to the first agent audio.
+**Target at the time:** p50 under 800 ms, p95 under 1500 ms from the end of the Caller's speech to the first agent audio. It was revised on 2026-12-31 (`docs/metrics.md`, "Why the latency target changed"), largely because of what this page found. All figures here leave out the voice detector's 0.55 s silence window.
 
 **Status in one line:** the call is still about 3.3 s at the median, so the target is not met. Several correctness bugs were found and fixed, one Haiku speed-up is measured, and the last fixes (speaking each piece at once, and the fixed filler phrase) have not been tried on a real call.
 
@@ -152,7 +152,7 @@ Remaining ideas, in the order I would try them (items 1 to 4 were handled as abo
 
 - **Stale container:** `docker-compose.yml` bakes the code into the image (no mounted source). A rebuild reused cached `COPY` layers and the container ran old code. Use `podman-compose build --no-cache voice-agent && podman-compose up -d --force-recreate voice-agent`, then compare file checksums against the container.
 - **Backend port:** `.env` sets `BACKEND_PORT=8010`, so the dashboard is at `http://localhost:8010/dashboard`, not 8000.
-- **Pre-existing test failures:** 60 tests fail on a clean copy of HEAD as well as with these changes (the same 60 each time). They appear to be date-related (booking tests ask for "tomorrow" and expect 2026-11-03), but this was not investigated.
+- **Test failures seen at the time (resolved):** 60 date-related tests failed on a clean copy of HEAD. The test clock has since been pinned; the whole suite passes.
 - **Other containers:** backend, agent and web still run older images. Only the voice worker uses the changed code.
 - **Cost of the probes:** about 60 small real requests on the Anthropic key in total.
 

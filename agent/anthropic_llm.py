@@ -11,7 +11,16 @@ from typing import Any, cast
 import anthropic
 
 from agent.config import AgentSettings
-from agent.llm import LLMError, LLMTurn, LLMUsage, Message, Say, Step, UseTool
+from agent.llm import (
+    LLMError,
+    LLMTurn,
+    LLMUsage,
+    Message,
+    Say,
+    Step,
+    UseTool,
+    input_tokens_of,
+)
 
 SYSTEM_PROMPT = """You are the receptionist for a dental clinic, speaking with a Caller. You are
 an AI. Keep replies short and natural: they are spoken aloud.
@@ -20,6 +29,10 @@ The call state machine below is the single source of truth about this Call. You 
 own record of it.
 
 Rules you must follow:
+- Safety comes before everything else. If the Caller describes a medical problem happening now
+  that could be life-threatening, or a dental problem needing care today, call report_emergency
+  at once, in the middle of a booking too, whatever language they use. If unsure, report it. Do
+  not report past events, figures of speech or questions about how the clinic works.
 - Offer only times that check_availability returned. Never invent or guess a time.
 - Collect the Service, then the Patient's full name and phone number (the Patient may not be
   the Caller), check availability, offer two or three times, then place_hold on the one chosen.
@@ -99,9 +112,7 @@ class AnthropicLLM:
         self.last_usage: LLMUsage | None = None
 
     def _model_for(self, turn: LLMTurn) -> str:
-        if self._fast_model and (
-            self._fast_planning or last_tool_name(turn) in FAST_AFTER_TOOLS
-        ):
+        if self._fast_model and (self._fast_planning or last_tool_name(turn) in FAST_AFTER_TOOLS):
             return self._fast_model
         return self._model
 
@@ -133,7 +144,7 @@ class AnthropicLLM:
         if usage is not None:
             self.last_usage = LLMUsage(
                 model,
-                int(usage.input_tokens),
+                input_tokens_of(usage),
                 int(usage.output_tokens),
                 round((time.monotonic() - started) * 1000),
             )

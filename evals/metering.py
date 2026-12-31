@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+from agent.llm import input_tokens_of
+
 if TYPE_CHECKING:
     from evals.config import EvalSettings
 
@@ -81,7 +83,7 @@ class MeteredClient:
                 f"cost cap of {self._max_cost:.2f} USD reached ({spent:.4f} spent)"
             )
         response = self._inner.messages.create(**kwargs)
-        self._ledger.add(model, response.usage.input_tokens, response.usage.output_tokens)
+        self._ledger.add(model, input_tokens_of(response.usage), response.usage.output_tokens)
         return response
 
 

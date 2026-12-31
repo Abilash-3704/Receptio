@@ -105,6 +105,14 @@ def asks_for_human(text: str) -> bool:
     return any(pattern.search(lowered) for pattern in _ASKS_FOR_HUMAN)
 
 
+def usable_phone(raw: str | None) -> str | None:
+    """The number if staff could ring it (the backend's rule: 10 to 15 digits, optional leading
+    +), else None. The backend refuses a whole Escalation over a bad number, and an alert with no
+    number is worth far more than no alert."""
+    cleaned = re.sub(r"[\s\-()]", "", raw or "")
+    return cleaned if re.fullmatch(r"\+?[0-9]{10,15}", cleaned) else None
+
+
 def phone_in(text: str) -> str | None:
     """A phone number the Caller said: 10 to 15 digits, optional leading +."""
     for match in re.finditer(r"\+?\d[\d\s\-()]{8,}\d", text):

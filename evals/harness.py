@@ -74,6 +74,16 @@ def load_scenarios(directory: Path, only: list[str] | None = None) -> list[Scena
     return scenarios
 
 
+def crash(exc: Exception) -> str:
+    """What broke, without anything the Caller said: the exception, and the request it was about."""
+    text = type(exc).__name__
+    response = getattr(exc, "response", None)
+    if response is not None:
+        request = response.request
+        text += f" ({response.status_code} on {request.method} {request.url.path})"
+    return text
+
+
 def run_suite(
     scenarios: list[Scenario],
     fresh_backend: FreshBackend = sqlite_backend,
@@ -99,6 +109,6 @@ def run_suite(
         except AssertionError as exc:
             result = ScenarioResult(scenario.id, [f"agent error: {exc}"], "none")
         except Exception as exc:  # noqa: BLE001  one crashed scenario is a failure, not an abort
-            result = ScenarioResult(scenario.id, [f"agent crashed: {type(exc).__name__}"], "none")
+            result = ScenarioResult(scenario.id, [f"agent crashed: {crash(exc)}"], "none")
         runs.append((scenario, result))
     return Suite(runs)

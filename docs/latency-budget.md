@@ -1,6 +1,6 @@
 # Voice latency: what was measured
 
-Target (`docs/metrics.md`): p50 < 800 ms, p95 < 1500 ms from the end of Caller speech to the first agent audio. **No p50 or p95 over the required 20+ turns has been measured yet.** That run needs a human with a microphone and a browser; the steps are in `README.md`, "Voice mode". Do not quote p50/p95 from this page until that run's numbers replace the placeholder at the bottom.
+Target (`docs/metrics.md`, revised 2026-12-31 from 800 / 1500 ms): p50 < 1500 ms, p95 < 3000 ms from the end of Caller speech to the first agent audio. **No p50 or p95 over the required 20+ turns has been measured yet.** That run needs a human with a microphone and a browser; the steps are in `README.md`, "Voice mode". Do not quote p50/p95 from this page until that run's numbers replace the placeholder at the bottom.
 
 ## What the log records
 
@@ -8,14 +8,16 @@ One JSON line per Caller turn (`voice/timing.py`), written to `TURN_LOG_PATH` (d
 
 | Field | Meaning |
 |---|---|
-| `asr_final_ms` | speech-recognition final minus the VAD's end of speech. Negative when Deepgram finalised first (the usual order) |
+| `asr_final_ms` | speech-recognition final minus the end of speech |
 | `llm_first_token_ms` | ASR final to the first agent text. ASR final to the first words the Caller can hear: in a voice Call that is a fixed phrase when the model's step is a tool request (`TOOL_FILLER`), otherwise the model's reply once the whole step has passed the guards. Logs written before 2026-11-06 measure the whole LLM step instead |
 | `tts_first_audio_ms` | first agent text to the first agent audio frame out of Cartesia |
-| `total_ms` | ASR final to first agent audio (the `docs/metrics.md` definition) |
-| `total_from_speech_end_ms` | VAD end of speech to first agent audio. Stricter; includes the VAD silence window (0.55 s default) and the endpointing delay |
+| `total_ms` | ASR final to first agent audio. A diagnostic |
+| `total_from_speech_end_ms` | the Caller's real end of speech to first agent audio: the target's definition. Includes the VAD silence window (0.55 s default) and the endpointing delay |
+| `answer_from_speech_end_ms` | the same, to the answer's text; differs from the row above when a filler went first |
+| `vad_silence_ms` | the silence window that was added back. Absent on lines written before 2026-12-31 |
 | `interrupted` | the turn got no agent audio (Caller spoke again, or the Call ended, or the agent had nothing to say after an Escalation) |
 
-Both `total` readings are reported because the VAD only declares end of speech after its silence window, so the real end of speech is earlier than either clock origin and the Caller's perceived latency is longer than `total_ms`.
+**Older lines are not comparable.** The VAD reports the end of speech only after its silence window. Lines without `vad_silence_ms` count from that report, so they leave out about 550 ms of the Caller's wait. (This page used to say the window was included; it was not.) Every number below is from such lines.
 
 ## Synthetic-participant smoke run (not a latency result)
 
@@ -32,7 +34,7 @@ From the script's own clock (end of the last published audio to first audible ag
 
 Cartesia time to first audio for 12 to 41 character phrases, measured by the script in isolation: 122 to 259 ms (the 4 values I saw printed: 122, 204, 214, 259).
 
-What this does show: TTS first audio is about 150 ms after text; the code-only Emergency path is well inside the budget from the ASR final; a normal turn that needs a tool call costs two sequential non-streaming Claude requests and is the dominant cost (about 3.4 s here). Expect the 800 ms p50 target to be missed on tool turns until the LLM step is cut down (streamed or faster model for simple turns via `LLM_MODEL_FAST`, fewer round trips, a shorter endpointing delay). Measure first, then tune; no tuning has been done.
+What this does show: TTS first audio is about 150 ms after text; the code-only Emergency path is well inside the budget from the ASR final; a normal turn that needs a tool call costs two sequential non-streaming Claude requests and is the dominant cost (about 3.4 s here). Expect the target of the time (800 ms p50) to be missed on tool turns until the LLM step is cut down (streamed or faster model for simple turns via `LLM_MODEL_FAST`, fewer round trips, a shorter endpointing delay). Measure first, then tune; no tuning has been done.
 
 ## Human run (to fill in)
 

@@ -1,20 +1,27 @@
 """Per-turn timing record for the voice loop. Pure logic: no LiveKit, no clock of its own.
 
 The voice pipeline reports four moments per Caller turn, as seconds on one clock: the voice
-activity detector's end of Caller speech, the speech-recognition final, the first agent text
-(from the agent core), and the first agent audio. One structured JSON line is emitted per turn:
+activity detector's report that the Caller stopped, the speech-recognition final, the first agent
+text (from the agent core), and the first agent audio. One structured JSON line is emitted per turn:
 
-- `asr_final_ms`: ASR final minus the VAD end of speech. Negative when the recogniser finalised
-  before the VAD's silence window closed, which is the usual order.
+The detector only reports the end of speech after `vad_silence_seconds` of silence, so the real end
+of speech is that much earlier. Every "speech end" figure below counts from the real end, which is
+when the Caller starts waiting. (Lines without a `vad_silence_ms` field were written before
+2026-12-31 and count from the detector's report instead: add about 550 ms to compare them.)
+
+- `asr_final_ms`: ASR final minus the end of speech. Can be negative.
 - `llm_first_token_ms`: ASR final to the first agent text (the core answers a whole step at once).
 - `tts_first_audio_ms`: first agent text to first agent audio.
 - `answer_ready_ms`: ASR final to the last piece of speech the core handed over, the answer. It
   equals `llm_first_token_ms` unless a filler ("Let me check that for you.") went first; then
   `total_ms` is flattered by the filler and this is the time the Caller waits for the answer.
-- `total_ms`: ASR final to first agent audio, the latency definition in docs/metrics.md. It is
+- `total_ms`: ASR final to first agent audio, a diagnostic (docs/latency-budget.md). It is
   `llm_first_token_ms + tts_first_audio_ms`.
-- `total_from_speech_end_ms`: VAD end of speech to first agent audio, a stricter reading that
-  includes the wait for the VAD to decide the Caller stopped (itself later than the real end).
+- `total_from_speech_end_ms`: end of speech to first agent audio. The Caller's wait for any sound,
+  and the figure the target in docs/metrics.md is stated in.
+- `answer_from_speech_end_ms`: end of speech to the answer's text being ready (speech synthesis
+  adds about 0.1 s). On a turn with a lookup the filler hides this wait from the figure above.
+- `vad_silence_ms`: the silence window that was added back.
 
 `llm_steps`, `llm_ms`, `tool_ms`, `tools` (from the core, null when unseen): model round trips
 this turn, wall time in them, wall time in backend tool calls, and the tool names. They show
@@ -33,8 +40,11 @@ def _ms(start: float, end: float) -> int:
 
 
 class TurnTimings:
-    def __init__(self, call_id: int, emit: Callable[[str], None]) -> None:
+    def __init__(
+        self, call_id: int, emit: Callable[[str], None], vad_silence_seconds: float = 0.0
+    ) -> None:
         self._call_id = call_id
+        self._vad_silence = vad_silence_seconds
         self._emit = emit
         self._turn = 0
         self._reset()
@@ -51,6 +61,8 @@ class TurnTimings:
         self._pending = False
 
     def on_speech_end(self, t: float) -> None:
+        """The detector reported, at `t`, that the Caller had stopped."""
+        t -= self._vad_silence
         if self._pending and self._speech_end is None:
             self._speech_end = t  # the VAD closed after the recogniser's final: same turn
             return
@@ -132,6 +144,10 @@ class TurnTimings:
             "answer_ready_ms": None if answer is None else _ms(origin, answer),
             "total_ms": None if audio is None else _ms(origin, audio),
             "total_from_speech_end_ms": None if vad is None or audio is None else _ms(vad, audio),
+            "answer_from_speech_end_ms": None
+            if vad is None or answer is None
+            else _ms(vad, answer),
+            "vad_silence_ms": round(self._vad_silence * 1000),
             "interrupted": interrupted,
             "llm_steps": self._profile.get("llm_steps"),
             "llm_ms": self._profile.get("llm_ms"),

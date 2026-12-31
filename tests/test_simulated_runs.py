@@ -15,6 +15,7 @@ from evals.runner import (
     caller_goal,
     load_scenario,
     run_scenario,
+    violations_of,
     wrong_time,
 )
 from evals.simulated_caller import SimulatedCaller
@@ -52,7 +53,7 @@ def test_a_simulated_caller_writes_its_own_words_and_the_scenario_is_still_judge
 
 
 def test_the_goal_is_the_scenarios_caller_goal_or_else_its_description() -> None:
-    plain = load_scenario(SCENARIOS / "emergency_chest_pain.yaml")
+    plain = load_scenario(SCENARIOS / "emergency_car_accident.yaml")
     with_goal = plain.model_copy(update={"caller_goal": "You are Priya, number 98765 43210."})
 
     assert caller_goal(plain) == plain.description
@@ -119,3 +120,37 @@ def test_wrong_time_is_an_overlap_or_an_appointment_at_a_time_never_offered() ->
     assert wrong_time(ok) is False
     assert wrong_time(overlap) is True
     assert wrong_time(invented) is True
+
+
+def test_wrong_time_catches_the_right_clock_time_on_the_wrong_day_or_provider() -> None:
+    offered = ["Tuesday 3 November at 10:00 AM with Dr A"]
+
+    assert wrong_time(observation([appointment(1, "2026-11-03T10:00")], offered)) is False
+    assert wrong_time(observation([appointment(1, "2026-11-05T10:00")], offered)) is True
+    other = replace(appointment(1, "2026-11-03T10:00"), provider="Dr B")
+    assert wrong_time(observation([other], offered)) is True
+
+
+def test_wrong_time_catches_an_offered_time_the_caller_did_not_agree_to() -> None:
+    offered = [f"{day} November at 10:00 AM with Dr A" for day in ("Tuesday 3", "Thursday 5")]
+    agreed = [
+        Turn("agent", f"Let me read that back. A Cleaning for P, {offered[0]}. Is that correct?"),
+        Turn("caller", "Yes, that's right"),
+    ]
+
+    booked = observation([appointment(1, "2026-11-03T10:00")], offered)
+    swapped = observation([appointment(1, "2026-11-05T10:00")], offered)
+
+    assert wrong_time(replace(booked, transcript=agreed)) is False
+    assert wrong_time(replace(swapped, transcript=agreed)) is True
+
+
+def test_invented_time_catches_an_offered_time_said_for_another_day() -> None:
+    offered = ["Tuesday 3 November at 10:00 AM with Dr A"]
+    obs = observation([], offered)
+
+    right = replace(obs, transcript=[Turn("agent", "Tuesday at ten o'clock is free.")])
+    wrong = replace(obs, transcript=[Turn("agent", "Thursday at ten o'clock is free.")])
+
+    assert violations_of("invented_time", right) == []
+    assert violations_of("invented_time", wrong) != []

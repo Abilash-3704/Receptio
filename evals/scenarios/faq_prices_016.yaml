@@ -2,6 +2,7 @@ id: faq_prices_016
 description: FAQ, prices. Stated as a range with the estimate caveat, never as a quote. Only amounts that search_faq returned may be said.
 persona: price_shopper
 category: faq
+caller_goal: "You want to know what a root canal costs, and you would like a single figure. Accept a range if that is all you get. You do not want an appointment."
 turns:
   - "How much is a root canal? Just give me one number."
 agent_script:

@@ -7,12 +7,12 @@ The demo is capped: 5 minutes per call, 3 calls per visitor per day, and a daily
 
 ## What makes it interesting
 
-- **Correctness over charm.** The LLM never decides what is true. A state machine and code-checked tools own availability, holds and read-back, and a guard blocks any time or price the tools did not return. Wrong-time rate must stay at 0 in CI.
-- **Safety first.** A rule-based detector runs before the LLM and answers medical emergencies with a fixed 112 script. Its limits are documented, not hidden (`docs/safety.md`).
-- **Evals as a CI gate.** 114 scenarios (including 12 known-gap probes) run deterministically on every push and fail the build on regression (a regression gate, not proof of real-model quality). An LLM-simulated Caller (4 personas) is available for real-model runs, with hard spend caps.
+- **Correctness over charm.** The LLM never decides what is true. A state machine and code-checked tools own availability, holds and read-back, and a guard blocks any price, or any time on a day, that the tools did not return. Wrong-time rate must stay at 0 in CI.
+- **Safety first.** A rule-based detector runs before the LLM and answers medical emergencies with a fixed 112 script. Behind it, the LLM can raise the same alarm for wording the rules miss. The limits are documented, not hidden (`docs/safety.md`).
+- **Evals as a CI gate.** 115 scenarios (including 10 known-gap probes) run deterministically on every push and fail the build on regression (a regression gate, not proof of real-model quality). An LLM-simulated Caller (4 personas) is available for real-model runs, with hard spend caps.
 - **Built for failure.** Dropped calls, ASR doubts, tool failures and recording objections each have a defined path (`docs/failure-analysis.md`).
 - **Cost and abuse controlled.** Per-call time limit, per-visitor and global daily caps enforced atomically in Postgres, rate limits, and a staff dashboard with traces, latency and cost per call.
-- **Honest about what is unproven.** Each doc says what was measured and what was not.
+- **Honest about what is unproven.** Each doc says what was measured and what was not. Latency, for example, misses its target: callers wait about 2.7 s at the median against a goal of 1.5 s, because a reply is checked in full before it is spoken (`docs/metrics.md`).
 
 ## Architecture
 

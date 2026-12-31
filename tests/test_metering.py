@@ -130,3 +130,14 @@ def test_prices_set_in_the_environment_are_used_and_not_placeholders(
 
     assert book.placeholder is False
     assert book.price(agent.llm_model) == (7.5, 30.0)
+
+
+def test_input_tokens_served_from_the_prompt_cache_are_counted() -> None:
+    from types import SimpleNamespace
+
+    from agent.llm import input_tokens_of
+
+    usage = SimpleNamespace(
+        input_tokens=150, cache_read_input_tokens=2800, cache_creation_input_tokens=None
+    )
+    assert input_tokens_of(usage) == 2950

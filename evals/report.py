@@ -23,7 +23,7 @@ Report = dict[str, Any]
 
 LATENCY_NOTE = (
     "Voice only: end of Caller speech to first agent audio needs the voice pipeline "
-    "(tickets 12 and 16). Not measured in text mode. Targets: p50 < 800 ms, p95 < 1500 ms."
+    "(tickets 12 and 16). Not measured in text mode. Targets: p50 < 1500 ms, p95 < 3000 ms."
 )
 COST_COVERS = "LLM tokens only; speech, telephony and hosting are not included"
 
@@ -315,7 +315,7 @@ def render_markdown(report: Report) -> str:
     latency = report["latency"]
     lines.append(
         "| Latency p50 / p95 (end of speech to first agent audio) | not measured | | "
-        "p50 < 800 ms, p95 < 1500 ms | voice only |"
+        "p50 < 1500 ms, p95 < 3000 ms | voice only |"
     )
     lines += ["", f"Latency: {latency['note']}", ""]
     if cost["status"] == "measured":

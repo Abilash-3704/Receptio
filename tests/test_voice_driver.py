@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 import httpx
+import pytest
 
 from agent.llm import Say, UseTool
 from agent.safety import EMERGENCY_SCRIPT
@@ -45,14 +46,14 @@ def make(
 def test_a_turn_streams_the_agents_sentences_and_marks_the_first_text(
     backend: httpx.Client,
 ) -> None:
-    driver, timings, lines = make(backend, [Say("We open at nine. Shall I book you in?")])
+    driver, timings, lines = make(backend, [Say("We can help with that. Shall I book you in?")])
     timings.on_speech_end(0.0)
     timings.on_asr_final(0.1)
 
     spoken = collect(driver, "When do you open?")
     timings.on_tts_first_audio(5.0)
 
-    assert spoken == ["We open at nine.", "Shall I book you in?"]
+    assert spoken == ["We can help with that.", "Shall I book you in?"]
     assert lines[0]["llm_first_token_ms"] == 150  # first text at 0.25 s, ASR final at 0.1 s
 
 
@@ -133,7 +134,7 @@ def test_the_filler_is_handed_over_as_its_own_segment_before_the_answer(
     from agent.llm import UseTool
 
     llm = ScriptedLLM(
-        [UseTool("search_faq", {"question": "when are you open"}), Say("We open at nine.")]
+        [UseTool("search_faq", {"question": "when are you open"}), Say("We can help with that.")]
     )
     call = open_text_call(backend, llm=llm)
     driver = VoiceTurnDriver(call, TurnTimings(call.call_id, emit=lambda _line: None))
@@ -141,13 +142,13 @@ def test_the_filler_is_handed_over_as_its_own_segment_before_the_answer(
     async def run() -> list[list[str]]:
         return [segment async for segment in driver.segments("When do you open?")]
 
-    assert asyncio.run(run()) == [["Let me check that for you."], ["We open at nine."]]
+    assert asyncio.run(run()) == [["Let me check that for you."], ["We can help with that."]]
 
 
 def test_a_filler_turn_is_written_when_the_answer_is_ready_with_both_times(
     backend: httpx.Client,
 ) -> None:
-    llm = ScriptedLLM([UseTool("search_faq", {"question": "hours"}), Say("We open at nine.")])
+    llm = ScriptedLLM([UseTool("search_faq", {"question": "hours"}), Say("We can help with that.")])
     call = open_text_call(backend, llm=llm)
     lines: list[dict[str, Any]] = []
     timings = TurnTimings(call.call_id, emit=lambda line: lines.append(json.loads(line)))
@@ -164,3 +165,61 @@ def test_a_filler_turn_is_written_when_the_answer_is_ready_with_both_times(
     assert len(lines) == 1
     assert lines[0]["total_ms"] == 500
     assert lines[0]["answer_ready_ms"] > lines[0]["total_ms"]
+
+
+def test_a_filler_turns_line_names_the_tool_and_counts_every_request(
+    backend: httpx.Client,
+) -> None:
+    llm = ScriptedLLM([UseTool("search_faq", {"question": "hours"}), Say("We can help with that.")])
+    call = open_text_call(backend, llm=llm)
+    lines: list[dict[str, Any]] = []
+    timings = TurnTimings(call.call_id, emit=lambda line: lines.append(json.loads(line)))
+    driver = VoiceTurnDriver(call, timings, Ticking())
+    timings.on_asr_final(0.0)
+
+    async def run() -> None:
+        async for segment in driver.segments("When do you open?"):
+            if segment[0].startswith("Let me"):
+                timings.on_tts_first_audio(0.5)
+
+    asyncio.run(run())
+
+    [line] = lines
+    assert line["tools"] == ["search_faq"]
+    assert line["llm_steps"] == 2
+
+
+def test_the_voice_says_doctor_and_the_transcript_keeps_the_title_as_written(
+    backend: httpx.Client,
+) -> None:
+    call = open_text_call(backend, llm=ScriptedLLM([Say("Dr. Anita Rao or Dr Shetty? Both work.")]))
+    driver = VoiceTurnDriver(call, TurnTimings(call.call_id, emit=lambda _line: None))
+
+    async def run() -> list[list[str]]:
+        return [segment async for segment in driver.segments("Who is there?")]
+
+    assert asyncio.run(run()) == [["Doctor Anita Rao or Doctor Shetty?", "Both work."]]
+    assert call.transcript[-1].text == "Dr. Anita Rao or Dr Shetty? Both work."
+
+
+@pytest.mark.parametrize("first", ["select_appointment", "start_reschedule"])
+def test_a_reschedule_opens_with_one_phrase_not_silence_and_not_two(
+    backend: httpx.Client, first: str
+) -> None:
+    llm = ScriptedLLM(
+        [
+            UseTool(first, {"option": 1} if first == "select_appointment" else {}),
+            UseTool("check_availability", {"service": "Cleaning", "when": "tomorrow"}),
+            Say("I can do {offered[0]}."),
+        ]
+    )
+    call = open_text_call(backend, llm=llm)
+    driver = VoiceTurnDriver(call, TurnTimings(call.call_id, emit=lambda _line: None))
+
+    async def run() -> list[list[str]]:
+        return [segment async for segment in driver.segments("Move it to tomorrow")]
+
+    heard = asyncio.run(run())
+
+    assert heard[0] == ["One moment."]
+    assert len(heard) == 2 and heard[1][0].startswith("I can do Tuesday")

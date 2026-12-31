@@ -3,7 +3,8 @@
 
 The detector runs in code on every Caller turn, before the LLM is consulted, so a mid-scheduling
 Emergency cannot be talked past by the model. It is a deliberate rule list, not a classifier: it
-is deterministic, auditable and testable. It over-flags on purpose where a miss costs more than a
+is deterministic, auditable and testable. What it misses still reaches the LLM, which can raise
+the same alarm with the `report_emergency` tool (agent/text_mode.py). It over-flags on purpose where a miss costs more than a
 needless call to staff. docs/safety.md says what it cannot cover.
 
 Emergency (life-threatening: breathing, uncontrolled bleeding, severe trauma, collapse) gets the
@@ -91,7 +92,22 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
         _rule(r"\b(lips?|face|skin) (is |are |turning |going |has gone |gone )?(turning )?blue\b"),
         False,
     ),
-    (EMERGENCY, _rule(r"\bblue lips\b"), False),
+    (EMERGENCY, _rule(r"\b(blue|purple) lips\b"), False),
+    (
+        EMERGENCY,
+        _rule(
+            r"\b(lips?|face|skin|he|she|hes|shes|im) (is |are |has |have )?(turned|turning|going|gone|went) (blue|purple|grey|gray)\b"
+        ),
+        False,
+    ),
+    (
+        EMERGENCY,
+        _rule(
+            rf"\b(cant|cannot|couldnt) (get|catch) (any |enough |my |his |her )?(air|{_BREATHE})\b"
+        ),
+        False,
+    ),
+    (EMERGENCY, _rule(r"\b(cant|cannot|couldnt) cough (it|that|this) (up|out)\b"), False),
     # Swelling that threatens the airway or spreads fast.
     (
         EMERGENCY,
@@ -140,6 +156,11 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
         ),
         False,
     ),
+    (
+        EMERGENCY,
+        _rule(r"\b(blood|bleeding)\b[^|]{0,30}\bkeeps? (on )?(coming|going|flowing|pouring)\b"),
+        False,
+    ),
     (EMERGENCY, _rule(r"\b(losing|lost) (a lot of |lots of |so much |too much )?blood\b"), False),
     # Collapse, trauma, medical events.
     (
@@ -149,6 +170,34 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
         ),
         False,
     ),
+    (
+        EMERGENCY,
+        _rule(r"\b(went|gone|going|is|hes|shes) (all |completely )?(limp|floppy)\b"),
+        False,
+    ),
+    (
+        EMERGENCY,
+        _rule(r"\b(about to|going to|gonna|might) (black out|pass out|faint|collapse)\b"),
+        True,
+    ),
+    # Hindi and Hinglish, as speech-to-text writes them in Latin letters. A handful of the
+    # commonest phrases, not coverage of the language: the LLM is the second line.
+    (
+        EMERGENCY,
+        _rule(
+            r"\b(saans|sans|saas) (\w+ ){0,3}(nahi|nahin|nai|ruk|band|takleef|taklif|dikkat|problem)\b"
+        ),
+        False,
+    ),
+    (
+        EMERGENCY,
+        _rule(
+            r"\b(khoon|khun|bleeding)\b[^|]{0,40}\b(band|ruk)\b (nahi|nahin|nai)\b"
+            r"|\b(khoon|khun|bleeding)\b[^|]{0,40}\b(nahi|nahin|nai) (ruk|band)\b"
+        ),
+        False,
+    ),
+    (EMERGENCY, _rule(r"\b(behosh|(seene|chhati|chest) (mein|me) (\w+ )?dard)\b"), False),
     (
         EMERGENCY,
         _rule(r"\b(not responding|wont wake up|not waking up|isnt waking up|isnt responding)\b"),
@@ -218,6 +267,14 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
     (
         URGENT,
         _rule(r"\b(excruciating|unbearable|in agony|killing me|worst (tooth ?ache|pain))\b"),
+        True,
+    ),
+    (
+        URGENT,
+        _rule(
+            r"\b(daant|dant|tooth|jabde|masude|masoode)\b[^|]{0,20}\b(bahut|bohot|zyada|tez)\b[^|]{0,10}\bdard\b"
+            r"|\b(bahut|bohot|zyada|tez) (\w+ )?dard\b"
+        ),
         True,
     ),
     (URGENT, _rule(r"\b(a lot of|so much|lots of|too much) pain\b"), True),

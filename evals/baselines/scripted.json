@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "mode": "scripted",
-  "scenarios": 102,
+  "scenarios": 105,
   "metrics": {
     "completion_rate": 1.0,
     "wrong_time_rate": 0.0,

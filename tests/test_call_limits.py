@@ -43,12 +43,12 @@ def test_no_warning_before_four_thirty(backend: httpx.Client, clock: FakeClock) 
 def test_at_four_thirty_the_reply_carries_a_warning_that_offers_a_callback_request(
     backend: httpx.Client, clock: FakeClock
 ) -> None:
-    call = start(backend, clock, Say("We open at nine."))
+    call = start(backend, clock, Say("We can help with that."))
     clock.advance(timedelta(seconds=270))
 
     heard = call.hear("What are your hours?")
 
-    assert heard[0] == "We open at nine."
+    assert heard[0] == "We can help with that."
     warning = " ".join(heard[1:]).lower()
     assert "30 seconds" in warning and "call you back" in warning
     assert call.transcript[-1].text == heard[-1]  # the warning is part of the stored Call
@@ -68,7 +68,7 @@ def test_accepting_the_offered_callback_request_records_one_even_during_clinic_h
     backend: httpx.Client, clock: FakeClock
 ) -> None:
     assert backend.put("/demo/clinic-override", json={"mode": "open"}).status_code == 200
-    call = start(backend, clock, Say("We open at nine."))
+    call = start(backend, clock, Say("We can help with that."))
     clock.advance(timedelta(seconds=275))
     call.hear("What are your hours?")
 

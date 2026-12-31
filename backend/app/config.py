@@ -75,11 +75,11 @@ class BackendSettings(BaseSettings):
     identity_failures_global: int = Field(default=30, ge=1)
 
     # Alert thresholds (backend/app/alerts.py). Latency defaults are the targets in
-    # docs/metrics.md (p50 800 ms, p95 1500 ms, speech end to first agent audio). A rule only
+    # docs/metrics.md (p50 1500 ms, p95 3000 ms, speech end to first agent audio). A rule only
     # judges a window holding at least its minimum sample.
     alert_window_minutes: int = Field(default=15, ge=1)
-    alert_latency_p50_ms: int = 800
-    alert_latency_p95_ms: int = 1500
+    alert_latency_p50_ms: int = 1500
+    alert_latency_p95_ms: int = 3000
     alert_min_turns: int = Field(default=10, ge=1)
     alert_tool_failure_rate: float = Field(default=0.2, ge=0, le=1)
     alert_min_tool_calls: int = Field(default=10, ge=1)

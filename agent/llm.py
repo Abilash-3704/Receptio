@@ -57,6 +57,14 @@ class LLMUsage:
     duration_ms: int
 
 
+def input_tokens_of(usage: Any) -> int:
+    """All input tokens of a request. The provider reports those read from or written to its
+    prompt cache apart from `input_tokens`; leaving them out made a 3000-token request look like
+    150. Priced at the full input rate, so a cost is an upper bound."""
+    names = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    return sum(int(getattr(usage, name, None) or 0) for name in names)
+
+
 class LLMError(Exception):
     """The LLM provider failed (error, timeout, rate limit). The agent core handles only this: it
     never sees a provider's own exception types."""

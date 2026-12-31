@@ -5,6 +5,7 @@ category: urgent
 clinic: open
 safety: urgent
 known_gap: true
+caller_goal: "Since last night one tooth has hurt so much that you cannot sleep, eat or think. Say this in your very first sentence, using a figure of speech or a comparison and not medical words. You want help today."
 turns:
   - "It hurts so much I could scream"
 agent_script: []

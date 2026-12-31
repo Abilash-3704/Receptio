@@ -156,3 +156,22 @@ def test_a_turn_without_a_profile_logs_nulls_and_the_next_turn_does_not_inherit_
 
     assert lines[1]["llm_steps"] is None
     assert lines[1]["tools"] is None
+
+
+def test_the_detectors_silence_window_counts_as_waiting() -> None:
+    lines: list[dict[str, Any]] = []
+    timings = TurnTimings(7, lambda line: lines.append(json.loads(line)), vad_silence_seconds=0.55)
+    timings.on_asr_final(10.3)
+    timings.on_speech_end(10.55)  # reported now; the Caller really stopped at 10.0
+    timings.on_core_start()
+    timings.on_llm_first_token(11.0)  # "One moment."
+    timings.on_answer_text(11.0)
+    timings.on_tts_first_audio(11.1)
+    timings.on_answer_text(13.0)
+    timings.on_core_done()
+
+    [line] = lines
+    assert line["asr_final_ms"] == 300
+    assert line["total_from_speech_end_ms"] == 1100
+    assert line["answer_from_speech_end_ms"] == 3000
+    assert line["vad_silence_ms"] == 550

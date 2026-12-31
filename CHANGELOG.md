@@ -22,6 +22,11 @@ baseline.
 
 ## Entries
 
+### 2026-12-31  `report_emergency` tool and a safety rule in the prompt; guards check the day
+- Change: the prompt opens its rules with one on safety, and the LLM gets a `report_emergency` tool (level `emergency` or `urgent_case`) for what the rule-based detector misses. The script, Escalation and Hold release stay code. The detector gained rules for phrases it was seen to miss, a few in Hinglish. The output guard now withholds an offered time said with a day it was not offered for, and reads times written in words.
+- Eval result: not evaluated with a real model. Scripted gate passes (105 of 105 core, 0 wrong times). To check in a simulated run: that the model calls the tool for missed Emergencies, that it does not call it for ordinary talk, and that the stricter guard does not cause many withheld replies (each costs one more model request).
+- Decision: kept, follow-up: `--mode simulated` before relying on it.
+
 ### 2026-11-11  `record_patient` phrase; time to the answer logged; optional fast planning (off)
 - Change: `record_patient` now has the fixed phrase "One moment." (the 4.8 s turn in call 20 was silent). The turn-timing line has a new field `answer_ready_ms` (ASR final to the answer, not the filler before it); the line is written when the core finishes, and `scripts/latency_summary` shows it. New setting `llm_fast_planning` (default false) sends every step to the fast model, not only wording after a tool. The eval harness now builds the LLM as production does (fast model, and `auto_read_back=True` for simulated runs; before, it never tested the chained read-back).
 - Not changed: input-token trimming. Measured on the real API, one request each: 2.6k input tokens 2.2 s, 3.1k 2.8 s, 3.7k 2.9 s, 4.9k 2.8 s median. Flat past the first few turns, so there is nothing to gain.

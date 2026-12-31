@@ -131,7 +131,10 @@ class AvailabilitySearch:
         offers: list[Offer] = []
         for start in starts[:MAX_OFFERS]:
             offers.append(
-                min(by_start[start], key=lambda o: sum(p.provider_id == o.provider_id for p in offers))
+                min(
+                    by_start[start],
+                    key=lambda o: sum(p.provider_id == o.provider_id for p in offers),
+                )
             )
         return offers
 

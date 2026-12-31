@@ -41,6 +41,7 @@ from agent.escalation import (
     forced_kind,
     phone_in,
     unavailable_reason,
+    usable_phone,
 )
 from agent.faq import (
     MEDICAL_REASON,
@@ -67,8 +68,8 @@ from agent.safety import (
     detect,
 )
 from agent.time_guard import unoffered_times
-from agent.tools import TOOL_SPECS, BackendUnavailable, ToolBox, ToolCall, ToolResult
-from backend.app.clock import Clock, system_clock
+from agent.tools import SAFETY_TOOL, TOOL_SPECS, BackendUnavailable, ToolBox, ToolCall, ToolResult
+from backend.app.clock import CLINIC_TZ, Clock, system_clock
 
 logger = logging.getLogger("receptio.agent")
 
@@ -91,6 +92,7 @@ class TurnProfile:
 
 
 MAX_STEPS_PER_TURN = 8
+MAX_REASON_CHARS = 200  # the backend refuses a longer Escalation reason
 STUCK = "I'm sorry, I'm having trouble with that. Could you say it again?"
 # A tool call or result written out as text. The LLM does this when it copies how the transcript
 # used to show them; it must never be spoken.
@@ -103,6 +105,10 @@ TOOL_FILLER = {
     "check_availability": "Let me check the schedule.",
     "identify_patient": "Let me look that up.",
     "record_patient": "One moment.",
+    # The first steps of a cancel or reschedule: more requests always follow (four in a row on call
+    # 22, 4.7 s of silence, because only the third tool had a phrase).
+    "select_appointment": "One moment.",
+    "start_reschedule": "One moment.",
     "confirm_appointment": "One moment.",
     "cancel_appointment": "One moment.",
 }
@@ -328,6 +334,11 @@ class TextCall:
                     continue
                 self._speak(step.text, spoken)
                 return spoken
+            if step.name == SAFETY_TOOL:
+                reported = self._reported_by_model(step, caller_text)
+                if reported is not None:
+                    return spoken + reported
+                continue
             if self._live is not None and not spoken and step.name in TOOL_FILLER:
                 # The tool and the model's next request take a second or two: say something now.
                 # The words are the code's, never the model's (it narrates its reasoning there).
@@ -527,7 +538,7 @@ class TextCall:
         Handoff, because the Call itself cannot go on unrecorded."""
         spoken: list[str] = []
         self._tools.release_hold()
-        phone = self._state.patient_phone
+        phone = usable_phone(self._state.patient_phone)
         if phone is None:
             self._state.callback_reason = RECORDING_OBJECTION_REASON
             self._state.number_asks = 1
@@ -537,6 +548,37 @@ class TextCall:
             return self._record_escalation(RECORDING_OBJECTION_REASON, phone)
         except httpx.HTTPError:
             return self._escalation_unavailable(RECORDING_OBJECTION_REASON, "escalation")
+
+    def _reported_by_model(self, step: UseTool, caller_text: str) -> list[str] | None:
+        """The second line behind the detector: the LLM recognised an Emergency or Urgent Case in
+        words no rule matched. It only raises the alarm. What the Caller hears, the Escalation and
+        the released Hold are the same code as when the detector fires. None if the request made
+        no sense: the LLM is told and asked again."""
+        level = step.args.get("level")
+        ok = level in (EMERGENCY, URGENT)
+        data: dict[str, Any] = {} if ok else {"error": f"level must be {EMERGENCY} or {URGENT}"}
+        self._messages.append(
+            Message("tool_call", json.dumps({"tool": step.name, "args": step.args}))
+        )
+        self.last_turn_profile.tools.append(step.name)
+        self.tool_calls.append(ToolCall(step.name, step.args, ok, False, data))
+        self._trace(
+            "tool-calls",
+            {
+                "turn_seq": self._caller_turn_seq,
+                "name": step.name,
+                "args": step.args,
+                "ok": ok,
+                "refused": False,
+                "result": data,
+            },
+        )
+        if not ok:
+            self._messages.append(
+                Message("tool", json.dumps({"tool": step.name, "ok": False, **data}))
+            )
+            return None
+        return self._emergency(caller_text) if level == EMERGENCY else self._urgent(caller_text)
 
     def _emergency(self, caller_text: str) -> list[str]:
         """The fixed script is the only thing said. The Escalation is recorded straight away,
@@ -549,7 +591,7 @@ class TextCall:
             state.safety_level = EMERGENCY
             self._tools.release_hold()
             state.callback_reason = None
-            phone = state.patient_phone or phone_in(caller_text)
+            phone = usable_phone(state.patient_phone) or phone_in(caller_text)
             try:
                 self._record_escalation(EMERGENCY_REASON, phone, key="emergency", speak=False)
             except httpx.HTTPError:
@@ -575,7 +617,7 @@ class TextCall:
         state = self._state
         # Any Escalation ends scheduling: the Hold goes back at once rather than lapsing.
         self._tools.release_hold()
-        phone = state.patient_phone or phone
+        phone = usable_phone(state.patient_phone) or phone
         try:
             status = self._twice(lambda: self._backend.get("/clinic-status"))
             status.raise_for_status()
@@ -612,7 +654,12 @@ class TextCall:
         a later request with different facts (a number the first attempt lacked) is not refused
         as a reuse of the key. Raises `httpx.HTTPError` if the backend still did not answer after
         one retry."""
-        body = {"reason": reason, "caller_phone": phone, "kind": forced_kind(reason)}
+        phone = usable_phone(phone)
+        body = {
+            "reason": reason[:MAX_REASON_CHARS],
+            "caller_phone": phone,
+            "kind": forced_kind(reason),
+        }
         digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:12]
         response = self._twice(
             lambda: self._backend.post(
@@ -653,8 +700,10 @@ class TextCall:
                 "that was not a tool call: use the tool, and say only what the Caller should hear"
             )
         facts = self._state.known_facts
-        if set(unoffered_times(text, self._state.ever_offered)) - known_clock_times(facts):
-            return "you named a time that Availability did not return"
+        today = self._clock().astimezone(CLINIC_TZ).date()
+        unoffered = set(unoffered_times(text, self._state.ever_offered, today))
+        if unoffered - known_clock_times(facts):
+            return "you named a time, or a day for it, that Availability did not return"
         if unknown_amounts(text, facts):
             return "you named a price that search_faq did not return"
         return None
@@ -709,7 +758,7 @@ class TextCall:
         so staff can finish what was started. It is recorded after the Call is ended, so the Call
         keeps its dropped outcome (the backend marks a Call escalated only if an Escalation exists
         when it ends). Without a number there is nobody to ring: only the outcome is stored."""
-        phone = self._state.patient_phone
+        phone = usable_phone(self._state.patient_phone)
         if phone is None:
             return
         try:

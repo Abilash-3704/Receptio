@@ -1,5 +1,7 @@
 # Load test (ticket 20)
 
+> The runs below predate 2026-12-31. The latency alerts in them use the old limits (800 / 1500 ms); the current ones are 1500 / 3000 ms.
+
 **Status: the stand-in load runs below were done. The real-provider load test (about 20 concurrent Calls through real Deepgram, Cartesia and Claude) has NOT been run, because it spends real money. There is no real latency-under-load number anywhere in this repository.** The ticket box for it stays unticked until a human runs the command in "Running the real-provider test" and pastes the result here.
 
 ## What the stand-in runs are, and are not

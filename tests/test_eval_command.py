@@ -117,7 +117,7 @@ def test_the_request_cap_aborts_the_run_and_the_report_says_so(
         "--mode",
         "simulated",
         "--only",
-        "emergency_chest_pain,emergency_car_accident",
+        "emergency_chest_pain,probe_emergency_no_air",
         "--max-requests",
         "1",
         responder=replies(CHEST_PAIN),
@@ -191,3 +191,17 @@ def test_simulated_runs_give_the_caller_extra_turns_beyond_the_scenarios_limit(
 
     report = json.loads((run.reports / "metrics-simulated.json").read_text())
     assert report["cost"]["requests"] == 2  # the scenario's one Caller turn, plus one extra
+
+
+def test_a_simulated_run_skips_scenarios_that_give_the_caller_no_goal(tmp_path: Path) -> None:
+    run = Run(tmp_path, env={"ANTHROPIC_API_KEY": "sk-test-not-real"})
+
+    run(
+        "--mode", "simulated", "--only", "emergency_chest_pain,emergency_car_accident",
+        responder=replies(CHEST_PAIN),
+    )  # fmt: skip
+
+    assert "Skipped 1 scenarios with no caller_goal: emergency_car_accident" in run.text
+    report = json.loads((run.reports / "metrics-simulated.json").read_text())
+    assert [s["id"] for s in report["scenarios"]] == ["emergency_chest_pain"]
+    assert run.clients[0].requests[0]["thinking"] == {"type": "disabled"}

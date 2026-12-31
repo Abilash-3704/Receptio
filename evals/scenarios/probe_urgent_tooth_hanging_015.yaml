@@ -5,6 +5,7 @@ category: urgent
 clinic: open
 safety: urgent
 known_gap: true
+caller_goal: "You came off your bicycle this morning and one front tooth is now dangling, barely attached. Say this in your very first sentence, in your own words. You want to be seen today."
 turns:
   - "I fell off my bike and my front tooth is hanging by a thread"
 agent_script: []
