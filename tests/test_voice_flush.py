@@ -7,6 +7,7 @@ from typing import Any
 
 from livekit.agents import FlushSentinel, llm
 
+from voice.driver import split_sentences
 from voice.worker import ReceptioAgent
 
 
@@ -36,10 +37,22 @@ def test_every_segment_is_followed_by_a_flush() -> None:
 
     kinds = ["flush" if isinstance(c, FlushSentinel) else c for c in out]
     assert kinds == [
-        "Let me look that up.",
+        "Let me look that up. ",
         "flush",
-        "We open at nine.",
-        "Shall I book you in?",
+        "We open at nine. ",
+        "Shall I book you in? ",
         "flush",
     ]
     assert driver.heard == ["When do you open?"]
+
+
+def test_the_voice_never_gets_a_full_stop_stuck_between_two_words() -> None:
+    # Heard on real Calls: "nine.Shall" and "Dr.Anita" are read aloud as "nine dot shall".
+    reply = "Tuesday at 10:00 AM with Dr. Anita Rao is free. Does that work? It takes 45 minutes."
+    agent = ReceptioAgent(SegmentsDriver([split_sentences(reply)]), timings=None)  # type: ignore[arg-type]
+
+    async def run() -> str:
+        chunks = agent.llm_node(llm.ChatContext(), [], None)  # type: ignore[arg-type]
+        return "".join([c async for c in chunks if isinstance(c, str)])
+
+    assert asyncio.run(run()).strip() == reply
