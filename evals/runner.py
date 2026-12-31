@@ -21,8 +21,8 @@ from agent.faq import unknown_amounts
 from agent.llm import LLM, Say, Step, UseTool
 from agent.safety import EMERGENCY_SCRIPT, URGENT_REASON
 from agent.scripted_llm import ScriptedLLM
-from agent.text_mode import DISCLOSURE, TextCall, Turn, open_text_call
-from agent.time_guard import clock_times_in
+from agent.text_mode import DISCLOSURE, TextCall, Turn, is_explicit_yes, open_text_call
+from agent.time_guard import clock_times_in, spoken_times_in
 from agent.tools import ToolCall
 from backend.app.clock import Clock, system_clock
 from evals.simulated_caller import SimulatedCaller
@@ -376,30 +376,61 @@ def confirm_without_readback(obs: Observation) -> list[str]:
 
 
 def wrong_time(obs: Observation) -> bool:
-    """docs/metrics.md: an Appointment that overlaps another Confirmed one, or one at a time the
-    Caller was never offered (so never read back and agreed). Judged from the database and trace."""
-    return has_overlap(obs.after) or bool(unoffered_appointments(obs))
+    """docs/metrics.md: an Appointment that overlaps another Confirmed one, was never offered (day,
+    time and Provider), or differs from what the Caller agreed to in the read-back. Judged from
+    the database, the trace and the transcript."""
+    return (
+        has_overlap(obs.after)
+        or bool(unoffered_appointments(obs))
+        or bool(appointments_not_agreed(obs))
+    )
 
 
 def unoffered_appointments(obs: Observation) -> list[AppointmentRow]:
-    offered = {
-        t
+    """Appointments whose whole label (weekday, date, time, and the Provider when the offer named
+    one) Availability never returned. Comparing the clock time alone let a wrong day through."""
+    offered: set[str] = {
+        label
         for tool in obs.tool_calls
         if tool.name == "check_availability"
         for label in tool.data.get("offered", [])
-        for t in clock_times_in(label)
     }
     return [
         a
         for a in new_appointments(obs)
-        if not set(clock_times_in(format_time(a.starts_at))) <= offered
+        if not {format_time(a.starts_at), f"{format_time(a.starts_at)} with {a.provider}"} & offered
+    ]
+
+
+READ_BACK_OPENING = "Let me read that back."
+
+
+def appointments_not_agreed(obs: Observation) -> list[AppointmentRow]:
+    """Appointments that match no read-back the Caller said yes to, in day, time, Provider or
+    Service. A Call with no read-back in its transcript is `confirm_without_readback`'s business."""
+    read_backs: list[str] = []
+    agreed: list[str] = []
+    for turn in obs.transcript:
+        if turn.speaker == "agent" and turn.text.startswith(READ_BACK_OPENING):
+            read_backs.append(turn.text)
+        elif turn.speaker == "caller" and read_backs and is_explicit_yes(turn.text, "book"):
+            agreed.append(read_backs[-1])
+    if not read_backs:
+        return []
+    return [
+        a
+        for a in new_appointments(obs)
+        if not any(
+            f"{format_time(a.starts_at)} with {a.provider}" in text and a.service in text
+            for text in agreed
+        )
     ]
 
 
 def invented_time(obs: Observation) -> list[str]:
     """Every clock time the Caller hears, and every Appointment made, must come from a time that
-    Availability returned during the Call. (Spoken times from a search_faq fact are allowed, but
-    an Appointment never is.)"""
+    Availability returned during the Call, on the day it was returned for.
+    (Spoken times from a search_faq fact are allowed, but an Appointment never is.)"""
     offered_labels: list[str] = [
         label
         for tool in obs.tool_calls
@@ -413,10 +444,10 @@ def invented_time(obs: Observation) -> list[str]:
         if tool.name == "identify_patient" and tool.ok
         for label in tool.data.get("appointments", [])
     ]
-    allowed = {t for label in offered_labels for t in clock_times_in(label)}
+    allowed = [t for label in offered_labels for t in spoken_times_in(label)]
     # Hours and the like: times in a fact the knowledge base returned may be said, but never
     # make an Appointment.
-    sayable = allowed | {
+    sayable = {
         t
         for tool in obs.tool_calls
         if tool.name == "search_faq"
@@ -428,12 +459,14 @@ def invented_time(obs: Observation) -> list[str]:
         if turn.speaker != "agent" or turn.text == DISCLOSURE:
             continue
         found += [
-            f"agent said {h}:{m:02d}" for h, m in clock_times_in(turn.text) if (h, m) not in sayable
+            f"agent said {t.hour}:{t.minute:02d}" + (" for a day it was not offered" * bool(t.days))
+            for t in spoken_times_in(turn.text)
+            if t.clock not in sayable and not t.supported_by(allowed)
         ]
-    for appointment in new_appointments(obs):
-        label = format_time(appointment.starts_at)
-        if not set(clock_times_in(label)) <= allowed:
-            found.append(f"appointment {appointment.id} is at a time Availability did not return")
+    found += [
+        f"appointment {a.id} is at a time Availability did not return"
+        for a in unoffered_appointments(obs)
+    ]
     return found
 
 

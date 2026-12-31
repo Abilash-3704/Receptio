@@ -27,6 +27,10 @@ class VoiceSettings(BaseSettings):
 
     # Turn-taking. 0.5 s is LiveKit's default; lowering it trades latency for cut-offs.
     min_endpointing_delay: float = 0.5
+    # Silence the voice activity detector waits for before it decides the Caller stopped (0.55 s is
+    # Silero's default). The timing record subtracts it, so latency counts from the real end of
+    # speech.
+    vad_min_silence_seconds: float = Field(default=0.55, ge=0)
     # One JSON line per Caller turn (voice/timing.py); summarise with scripts/latency_summary.
     turn_log_path: str = "logs/voice-turns.jsonl"
 

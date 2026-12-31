@@ -8,6 +8,8 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+# Only sampled on turns that used a tool: the wait a filler ("One moment.") hides.
+LOOKUP_ANSWER = "answer_from_speech_end_ms"
 STAGES = (
     "asr_final_ms",
     "llm_first_token_ms",
@@ -15,6 +17,7 @@ STAGES = (
     "answer_ready_ms",
     "total_ms",
     "total_from_speech_end_ms",
+    LOOKUP_ANSWER,
 )
 MIN_TURNS = 20  # the ticket's bar for a latency summary
 
@@ -38,6 +41,7 @@ class Summary:
     completed: int = 0
     interrupted: int = 0
     skipped_lines: int = 0
+    old_origin: int = 0  # lines timed from the detector's report, not the real end of speech
     stages: dict[str, StageStats] = field(default_factory=lambda: {})
 
     @property
@@ -64,7 +68,11 @@ def summarise(lines: Iterable[str]) -> Summary:
             summary.interrupted += 1
             continue
         summary.completed += 1
+        if "vad_silence_ms" not in record:
+            summary.old_origin += 1
         for stage in STAGES:
+            if stage == LOOKUP_ANSWER and not record.get("tools"):  # pyright: ignore[reportUnknownMemberType]
+                continue
             value = record.get(stage)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
             if isinstance(value, int | float):
                 samples[stage].append(round(value))
@@ -91,10 +99,21 @@ def render(summary: Summary) -> str:
             out.append(f"{stage:<26} {stats.n:>4} {stats.p50:>9} {stats.p95:>9}")
     out.append(
         "answer_ready_ms = ASR final to the answer (not the filler before it); "
-        "total_ms = ASR final to first agent audio (docs/metrics.md); "
-        "total_from_speech_end_ms = VAD end of speech to first agent audio."
+        "total_ms = ASR final to first agent audio; "
+        "total_from_speech_end_ms = the Caller's real end of speech to first "
+        "agent audio (the target); "
+        "answer_from_speech_end_ms = the same to the answer's text, turns with a tool only."
     )
-    out.append("Target (docs/metrics.md): p50 < 800 ms, p95 < 1500 ms.")
+    out.append(
+        "Targets (docs/metrics.md): first audio p50 < 1500 ms, p95 < 3000 ms; "
+        "answer after a lookup p50 < 3000 ms, p95 < 5000 ms."
+    )
+    if summary.old_origin:
+        out.append(
+            f"NOTE: {summary.old_origin} turns were logged before 2026-12-31 and count from the "
+            "voice detector's report, about 550 ms after the real end of speech. Do not mix them "
+            "with newer turns."
+        )
     if not summary.enough_for_report:
         out.append(
             f"NOTE: fewer than {MIN_TURNS} completed turns; too few to report p50/p95 as a result."

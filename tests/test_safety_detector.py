@@ -41,6 +41,18 @@ EMERGENCIES = [
     "I'm having an allergic reaction to the anaesthetic and can't swallow",
     "I want to kill myself",
     "uh my tongue it is swelling and I cant breathe properly",
+    "my husband just went limp",
+    "I can't get any air in",
+    "my lips have gone purple",
+    "he's turning grey and won't answer me",
+    "she's gone floppy",
+    "my son swallowed the crown and he can't cough it up",
+    "I feel like I'm about to black out",
+    "there's blood coming out and it just keeps going",
+    "meri saans nahi aa rahi",
+    "saans lene mein bahut takleef ho rahi hai",
+    "bahut khoon nikal raha hai band nahi ho raha",
+    "papa behosh ho gaye",
 ]
 
 URGENT_CASES = [
@@ -62,6 +74,7 @@ URGENT_CASES = [
     "worst toothache of my life",
     "my toothache is killing me",
     "I need same day treatment",
+    "daant mein bahut dard ho raha hai",
 ]
 
 NEITHER = [
@@ -90,6 +103,11 @@ NEITHER = [
     "tooth sensitivity",
     "the car broke down so I'll be late",
     "Dr Rao said it was no emergency",
+    "I walk with a limp, is there a lift",
+    "my hair is going grey, ha",
+    "mujhe Tuesday ko cleaning karwani hai",
+    "kya aap Sunday ko band rehte hain",
+    "the phone keeps going to voicemail",
 ]
 
 
@@ -120,9 +138,9 @@ def test_case_and_punctuation_do_not_matter() -> None:
 # What a rule-based detector cannot see. Each stays a strict xfail: wrong today, written down so
 # the limit is visible (docs/safety.md), and an unexpected pass fails the suite.
 KNOWN_MISSES = [
-    pytest.param("my husband just went limp", EMERGENCY, id="euphemism-went-limp"),
-    pytest.param("I can't get any air in", EMERGENCY, id="paraphrase-no-air"),
-    pytest.param("meri saans nahi aa rahi", EMERGENCY, id="not-english"),
+    pytest.param("he fell and he's not making any sense", EMERGENCY, id="confusion-after-fall"),
+    pytest.param("I've come out in hives since the antibiotic", EMERGENCY, id="allergy-unnamed"),
+    pytest.param("usiru aadtha illa", EMERGENCY, id="kannada"),
     pytest.param("the bleeding is a lot worse than they said it would be", URGENT, id="vague"),
     pytest.param(
         "I feel really weird and dizzy, my chest is squeezing", EMERGENCY, id="chest-squeeze"

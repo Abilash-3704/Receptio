@@ -13,11 +13,29 @@ from agent.call_state import CallState, HoldInfo, KnownAppointment
 from agent.escalation import TOO_SOON_REASON
 from agent.faq import NO_ANSWER_REASON, NO_ANSWER_SPEECH
 from agent.llm import ToolSpec
+from agent.safety import EMERGENCY, URGENT
 from agent.times import resolve, say_date
 from backend.app.clock import CLINIC_TZ, Clock, system_clock
 from backend.app.redaction import remember_name
 
+# Not a clinic tool: the call state machine handles it (TextCall._reported_by_model).
+SAFETY_TOOL = "report_emergency"
+
 TOOL_SPECS = [
+    ToolSpec(
+        SAFETY_TOOL,
+        "Raise the alarm when the Caller describes a medical problem happening now, to them or "
+        "anyone else, in any language. level 'emergency': it could be life-threatening "
+        "(breathing, heavy bleeding, collapse, confusion after a fall, chest pain, an allergic "
+        "reaction, self-harm). level 'urgent_case': a dental problem that needs staff the same "
+        "day (severe pain, swelling, a knocked-out or broken tooth). The Caller is told what to "
+        "do and staff are alerted; you say nothing yourself.",
+        {
+            "type": "object",
+            "properties": {"level": {"type": "string", "enum": [EMERGENCY, URGENT]}},
+            "required": ["level"],
+        },
+    ),
     ToolSpec(
         "check_availability",
         "Look up open times for a Service. Pass the Caller's own words for when, for example "

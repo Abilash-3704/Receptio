@@ -23,12 +23,12 @@ def escalations(backend: httpx.Client) -> list[dict[str, Any]]:
 
 
 def test_an_llm_error_once_is_retried_after_an_apology(backend: httpx.Client) -> None:
-    llm = FailingLLM(ScriptedLLM([Say("We open at nine.")]), fail_times=1)
+    llm = FailingLLM(ScriptedLLM([Say("We can help with that.")]), fail_times=1)
     call = open_text_call(backend, llm=llm)
 
     heard = call.hear("When do you open?")
 
-    assert heard == ["Sorry for the wait.", "We open at nine."]
+    assert heard == ["Sorry for the wait.", "We can help with that."]
     assert llm.requests == 2  # one retry, no more
 
 
@@ -92,13 +92,13 @@ def test_an_llm_outage_in_the_middle_of_a_booking_frees_the_hold_when_staff_take
 def test_a_caller_who_declines_the_offer_is_served_again_when_the_llm_is_back(
     backend: httpx.Client,
 ) -> None:
-    llm = FailingLLM(ScriptedLLM([Say("We open at nine.")]), fail_times=2)
+    llm = FailingLLM(ScriptedLLM([Say("We can help with that.")]), fail_times=2)
     call = open_text_call(backend, llm=llm)
     call.hear("When do you open?")
 
     heard = call.hear("No thanks, just tell me when you open")
 
-    assert heard == ["We open at nine."]
+    assert heard == ["We can help with that."]
     assert escalations(backend) == []
 
 

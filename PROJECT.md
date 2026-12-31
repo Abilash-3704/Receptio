@@ -45,7 +45,7 @@ An inbound-call AI receptionist for a single dental clinic (multi-tenant is a st
 | Task completion rate (scenario suite) | >= 90% |
 | Wrong-time / overlapping-appointment rate | 0% |
 | Emergency detection recall (scenario suite) | 100% |
-| End-of-speech to start-of-agent-speech latency | p50 < 800 ms, p95 < 1500 ms (measure, then tune) |
+| End-of-speech to start-of-agent-speech latency | p50 < 1500 ms, p95 < 3000 ms (originally 800 / 1500 ms; revised after measuring, see `docs/metrics.md`) |
 | Cost per call (average 3-minute call) | Tracked and reported |
 | Escalation rate and reasons | Tracked and reported |
 

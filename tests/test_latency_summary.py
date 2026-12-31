@@ -94,3 +94,14 @@ def test_the_script_reads_log_files_and_exits_nonzero_below_the_minimum(tmp_path
         check=False,
     )
     assert short.returncode == 1
+
+
+def test_the_answer_wait_is_sampled_on_lookup_turns_only_and_old_lines_are_flagged() -> None:
+    new = {"vad_silence_ms": 550, "answer_from_speech_end_ms": 2800}
+    summary = summarise(
+        [turn(500, tools=["search_faq"], **new), turn(500, tools=[], **new), turn(500)]
+    )
+
+    assert summary.stages["answer_from_speech_end_ms"].n == 1
+    assert summary.old_origin == 1
+    assert "1 turns were logged before" in render(summary)

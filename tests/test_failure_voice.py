@@ -99,7 +99,7 @@ def test_two_dropouts_in_a_row_apologise_then_offer_staff_and_a_yes_reaches_them
 
 
 def test_a_heard_turn_resets_the_dropout_count(backend: httpx.Client) -> None:
-    driver = driver_for(backend, [Say("We open at nine.")])
+    driver = driver_for(backend, [Say("We can help with that.")])
     speaker = FakeSpeaker()
     voice = VoiceResilience(driver, speaker.speak, speaker.close)
     asyncio.run(voice.on_asr_dropout())

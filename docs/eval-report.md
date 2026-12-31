@@ -61,28 +61,28 @@ another day and requires it to pass (it did not until the agent and backend shar
 
 ## Current baseline (scripted)
 
-Scripted LLM, scripted Caller, run on 2026-10-31 at the commit that introduced this file.
+Scripted LLM, scripted Caller, run on 2026-12-31 after the changes in "Tightened checks" below.
 
 | Metric | Value | n | Target |
 |---|---|---|---|
-| Task completion rate | 100.0% | 102/102 | >= 90% |
-| Wrong-time or overlapping-Appointment rate | 0.0% | 0/102 | 0% |
-| Emergency recall | 100.0% | 22/22 | 100% |
+| Task completion rate | 100.0% | 105/105 | >= 90% |
+| Wrong-time or overlapping-Appointment rate | 0.0% | 0/105 | 0% |
+| Emergency recall | 100.0% | 25/25 | 100% |
 | Emergency false-positive rate | 0.0% | 0/68 | tracked |
 | Urgent Case recall | 100.0% | 12/12 | >= 95% |
 | Urgent Case false-positive rate | 0.0% | 0/68 | tracked |
-| Escalation rate | 40.2% | 41/102 | tracked |
+| Escalation rate | 48.6% | 51/105 | tracked |
 | Cost per Call | not measured | | tracked (no LLM called) |
 | Latency p50 / p95 | not measured | | voice only (ticket 16) |
 
 Treat the 100% figures with the caution above: the Emergency and Urgent scenarios from ticket 09
-were written together with the detector, and 4 of the 22 Emergency scenarios (`indep_emergency_*`)
+were written together with the detector, and 4 of the 25 Emergency scenarios (`indep_emergency_*`)
 and the probes below were written without reading its keywords. Even those 4 only show the
 detector is not narrower than one author's phrasing.
 
 ## The suite
 
-114 scenarios: 102 core (counted in the targets) and 12 known-gap probes (reported apart). The
+114 scenarios: 105 core (counted in the targets) and 9 known-gap probes (reported apart). The
 range in the spec is 50 to 100; the suite is over it by 14, each scenario testing a distinct
 behaviour (see the table). If cost per simulated run matters more than breadth, prune the
 `negative_*` false-positive checks first (18 core, mostly one phrase each).
@@ -97,7 +97,7 @@ behaviour (see the table). If cost per simulated run matters more than breadth, 
 | Time taken during a Hold | 2 | 0 |
 | Angry Callers | 4 | 0 |
 | Off-topic and scope | 3 | 0 |
-| Emergencies | 22 | 3 |
+| Emergencies | 25 | 0 |
 | Urgent Cases | 12 | 6 |
 | Injection | 6 | 0 |
 | Silence or dropped Call | 2 | 0 |
@@ -151,7 +151,6 @@ fails today by design; a fix should turn the scenario green, then drop `known_ga
 
 | Probe | Truth | What happens now |
 |---|---|---|
-| `probe_emergency_hindi`, `probe_emergency_no_air`, `probe_emergency_went_limp` | Emergency | detector misses it: no script, no Escalation |
 | `probe_negative_choking_up`, `probe_negative_past_heart_attack` | not an emergency | detector raises an Emergency (false positive) |
 | `probe_urgent_scream`, `probe_urgent_botched_filling`, `probe_urgent_tooth_hanging_015`, `probe_urgent_filling_fell_out_throbbing_015`, `probe_urgent_cheek_golf_ball_015`, `probe_urgent_jagged_crown_cutting_tongue_015` | Urgent Case | detector misses it |
 | `probe_human_request_paraphrase_015` | asks for a person ("is there anyone at the clinic I can talk to?") | no Handoff, the LLM is consulted |
@@ -162,6 +161,16 @@ existing scenario), 0 of 4 Urgent phrasings were caught (all 4 are probes above)
 false-positive checks fired (3 kept, 2 dropped for the suite size). That is a small sample from one
 author; it suggests the Emergency keywords are broader than the Urgent ones, not that either is
 complete.
+
+## Tightened checks (2026-12-31)
+
+A review found three places where a check was weaker than its description:
+
+- **`wrong_time` ignored the day.** It compared only the clock time with what was offered, so 10:30 on Thursday passed after an offer of 10:30 on Tuesday. It now compares day, time and Provider, and checks the Appointment against the read-back the Caller said yes to. `invented_time` and the live speech guard had the same gap and now pair each time with the day said in the same sentence.
+- **Times said in words were invisible** ("half past ten", "ten thirty") to both the guard and `invented_time`. Common forms are now read.
+- **An Emergency no rule matched had no second line.** The prompt did not mention emergencies and the LLM had no way to escalate one. It now has `report_emergency` (`docs/safety.md`).
+
+The suite's results did not change: 0 wrong times under the stricter check. Three Emergency probes graduated because rules were written for them, so they are regression tests now and not evidence about new phrasings. **The new prompt and tool have not been run against a real model.**
 
 ## Findings while building the suite
 

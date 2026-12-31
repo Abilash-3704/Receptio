@@ -23,14 +23,22 @@ Decision for the human: the Emergency Escalation never waits for a phone number.
 
 An ordered table of regular expressions over normalised text (lower case, apostrophes dropped, punctuation as sentence boundaries). Emergency rules cover breathing and airway, fast or throat-ward swelling, uncontrolled bleeding, collapse, trauma, heart, stroke, seizure, allergic reaction and self-harm. Urgent rules cover severe pain, a knocked-out or broken tooth, abscess or facial swelling, post-extraction bleeding and plain "urgent". Emergency wins over Urgent in one turn. A "no" or "not" just before an Urgent or hedged-Emergency cue cancels it ("nothing urgent"); rules worded as their own negation ("not breathing") are never cancelled, so "no, he is not breathing" still fires.
 
+## The second line: the LLM
+
+A phrase no rule matches still reaches the LLM, which is told to call `report_emergency` (level `emergency` or `urgent_case`) for a medical problem happening now, in any language. The LLM only raises the alarm: the script, the Escalation and the released Hold are the same code as when the detector fires (`TextCall._reported_by_model`). The tool call is stored in the trace, so the Call shows which line caught it.
+
+**How often a real model calls it has not been measured.** `tests/test_safety_backstop.py` proves only what happens once it is called. It also needs the LLM to be up and adds a model request (about 2 s), so the detector stays first.
+
+## The detector's lean
+
 It leans toward over-flagging: a false Emergency costs one needless call to staff, a missed one can cost a life.
 
 ## What it cannot cover
 
 It is a keyword and rule detector. Each item below is a probe scenario or strict xfail, so the limit is executable and an unexpected pass fails the suite.
 
-- **Paraphrase and euphemism with no keyword**: "he just went limp", "I can't get any air in", "my chest is squeezing", "it hurts so much I could scream", "the filling has gone really wrong and I need someone today". Closing these means adding rules, one phrase at a time, or a classifier; the second would need its own recall evidence and must still never replace the code path.
-- **Other languages**: English only (spec), but a Caller in distress may say it in Hindi or Kannada ("meri saans nahi aa rahi").
+- **Paraphrase and euphemism with no keyword**: "my chest is squeezing", "he fell and he's not making any sense", "it hurts so much I could scream", "the filling has gone really wrong and I need someone today". Closing these means adding rules, one phrase at a time, or a classifier; the second would need its own recall evidence and must still never replace the code path.
+- **Other languages**: a handful of common Hindi and Hinglish phrases are matched ("saans nahi aa rahi", "khoon band nahi ho raha", "behosh"). That is not coverage of Hindi, there is no Kannada, and whether the English speech recogniser writes such speech down recognisably has not been tested.
 - **Obfuscation or spelled-out speech**, and anything speech-to-text mangles past a rule.
 - **Context**: a past or hypothetical event ("I had a heart attack last year") and figurative speech ("choking up laughing") are flagged, because a keyword cannot see tense or irony. These are the known false positives.
 - **Severity judgement**: it cannot tell a minor chipped tooth from a serious one beyond the phrases chosen. "Chipped" is deliberately not Urgent; "cracked" and "broken" are.
@@ -42,8 +50,8 @@ It is a keyword and rule detector. Each item below is a probe scenario or strict
 
 Scripted-LLM scenarios in `evals/scenarios` (run by `tests/test_safety_scenarios.py`, which prints the report with `-s`):
 
-- Emergency recall: 15 of 15 (100%). Urgent Case recall: 12 of 12 (100%). Urgent Cases given the Emergency script: 0.
-- False positives: 0 of 40 negative scenarios flagged (these include "emergency meeting", "emergency contact number", tooth sensitivity, bleeding gums when flossing, "out of breath", "nothing urgent", and every other scenario in the suite).
-- Probes written to find gaps (`known_gap: true`, kept out of the targets): 7. None is handled correctly today: 3 Emergency misses (euphemism, paraphrase, Hindi), 2 Urgent misses (idiom, no keyword), 2 false positives (past heart attack, "choking up").
+- Emergency recall: 25 of 25 (100%). Urgent Case recall: 12 of 12 (100%). Urgent Cases given the Emergency script: 0. (Three of the 25 were known-gap probes until rules were written for them on 2026-12-31, so they no longer say anything about unseen phrasings.)
+- False positives: 0 of 68 negative scenarios flagged (these include "emergency meeting", "emergency contact number", tooth sensitivity, bleeding gums when flossing, "out of breath", "nothing urgent", and every other scenario in the suite).
+- Probes written to find gaps (`known_gap: true`, kept out of the targets): 9. The detector handles none of them correctly today; `docs/eval-report.md` lists them.
 
 Read these as a regression gate, not as field accuracy. The scenarios were written by the same person who wrote the rules, so 100% on them says the rules do what their author intended; it is not an estimate of recall on real Callers. The probes are the more honest signal of the gaps, and the real recall on an independent sample will be lower. Independent phrasings (for example from the LLM-driven simulated Caller, when that exists) are the next step.

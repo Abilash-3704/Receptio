@@ -110,7 +110,9 @@ def write_line(path: str):  # noqa: ANN201
 
 
 def prewarm(proc: JobProcess) -> None:
-    proc.userdata["vad"] = silero.VAD.load()
+    proc.userdata["vad"] = silero.VAD.load(
+        min_silence_duration=VoiceSettings().vad_min_silence_seconds
+    )
 
 
 _settings = VoiceSettings()  # LiveKit's own env lookup ignores .env, so pass the values in
@@ -154,7 +156,9 @@ async def entrypoint(ctx: JobContext) -> None:
     call_over = asyncio.Event()
     # One path: the timing line is logged and stored with the Call, like text-mode Calls.
     timings = TurnTimings(
-        call.call_id, emit=storing(backend, call.call_id, write_line(voice.turn_log_path))
+        call.call_id,
+        emit=storing(backend, call.call_id, write_line(voice.turn_log_path)),
+        vad_silence_seconds=voice.vad_min_silence_seconds,
     )
     driver = VoiceTurnDriver(call, timings)
     asr_watch = AsrDropoutWatch()  # ticket 19: a Caller who spoke and got no text back

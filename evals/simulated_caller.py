@@ -49,9 +49,7 @@ class SimulatedCaller:
             self.hung_up = True
             return None
         if transcript and transcript[-1].speaker == "caller":
-            self.hung_up = (
-                True  # the agent said nothing back (staff have the Call)
-            )
+            self.hung_up = True  # the agent said nothing back (staff have the Call)
             return None
         response = self._client.messages.create(
             model=self._model,

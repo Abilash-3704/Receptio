@@ -67,8 +67,8 @@ from agent.safety import (
     detect,
 )
 from agent.time_guard import unoffered_times
-from agent.tools import TOOL_SPECS, BackendUnavailable, ToolBox, ToolCall, ToolResult
-from backend.app.clock import Clock, system_clock
+from agent.tools import SAFETY_TOOL, TOOL_SPECS, BackendUnavailable, ToolBox, ToolCall, ToolResult
+from backend.app.clock import CLINIC_TZ, Clock, system_clock
 
 logger = logging.getLogger("receptio.agent")
 
@@ -328,6 +328,11 @@ class TextCall:
                     continue
                 self._speak(step.text, spoken)
                 return spoken
+            if step.name == SAFETY_TOOL:
+                reported = self._reported_by_model(step, caller_text)
+                if reported is not None:
+                    return spoken + reported
+                continue
             if self._live is not None and not spoken and step.name in TOOL_FILLER:
                 # The tool and the model's next request take a second or two: say something now.
                 # The words are the code's, never the model's (it narrates its reasoning there).
@@ -538,6 +543,37 @@ class TextCall:
         except httpx.HTTPError:
             return self._escalation_unavailable(RECORDING_OBJECTION_REASON, "escalation")
 
+    def _reported_by_model(self, step: UseTool, caller_text: str) -> list[str] | None:
+        """The second line behind the detector: the LLM recognised an Emergency or Urgent Case in
+        words no rule matched. It only raises the alarm. What the Caller hears, the Escalation and
+        the released Hold are the same code as when the detector fires. None if the request made
+        no sense: the LLM is told and asked again."""
+        level = step.args.get("level")
+        ok = level in (EMERGENCY, URGENT)
+        data: dict[str, Any] = {} if ok else {"error": f"level must be {EMERGENCY} or {URGENT}"}
+        self._messages.append(
+            Message("tool_call", json.dumps({"tool": step.name, "args": step.args}))
+        )
+        self.last_turn_profile.tools.append(step.name)
+        self.tool_calls.append(ToolCall(step.name, step.args, ok, False, data))
+        self._trace(
+            "tool-calls",
+            {
+                "turn_seq": self._caller_turn_seq,
+                "name": step.name,
+                "args": step.args,
+                "ok": ok,
+                "refused": False,
+                "result": data,
+            },
+        )
+        if not ok:
+            self._messages.append(
+                Message("tool", json.dumps({"tool": step.name, "ok": False, **data}))
+            )
+            return None
+        return self._emergency(caller_text) if level == EMERGENCY else self._urgent(caller_text)
+
     def _emergency(self, caller_text: str) -> list[str]:
         """The fixed script is the only thing said. The Escalation is recorded straight away,
         with whatever number is known and without asking for one: the Caller has been told to
@@ -653,8 +689,10 @@ class TextCall:
                 "that was not a tool call: use the tool, and say only what the Caller should hear"
             )
         facts = self._state.known_facts
-        if set(unoffered_times(text, self._state.ever_offered)) - known_clock_times(facts):
-            return "you named a time that Availability did not return"
+        today = self._clock().astimezone(CLINIC_TZ).date()
+        unoffered = set(unoffered_times(text, self._state.ever_offered, today))
+        if unoffered - known_clock_times(facts):
+            return "you named a time, or a day for it, that Availability did not return"
         if unknown_amounts(text, facts):
             return "you named a price that search_faq did not return"
         return None

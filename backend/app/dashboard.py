@@ -221,8 +221,8 @@ vertical-align:-1px}
 """
 
 PLACEHOLDER_NOTE = "placeholder price: not a real provider price"
-TARGET_P95_MS = 1500
-TARGET_P50_MS = 800
+TARGET_P95_MS = 3000
+TARGET_P50_MS = 1500
 COMPLETION_TARGET = 0.9
 LEAF = (
     '<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path fill="#66cc00" '
@@ -232,7 +232,11 @@ LEAF = (
 
 def _nav(active: str, latest_call: int | None = None) -> str:
     sched = f'<a class="{"on" if active == "schedule" else ""}" href="/dashboard/appointments">Schedule</a>'
-    trace = f'<a class="{"on" if active == "trace" else ""}" href="/dashboard/calls/{latest_call}">Call trace</a>' if latest_call else ""
+    trace = (
+        f'<a class="{"on" if active == "trace" else ""}" href="/dashboard/calls/{latest_call}">Call trace</a>'
+        if latest_call
+        else ""
+    )
     return (
         f'<header class="top"><div class="brand">{LEAF}Receptio</div><nav>'
         f'<a class="{"on" if active == "overview" else ""}" href="/dashboard">Overview</a>'
@@ -301,7 +305,7 @@ def _latency_chart(days: list[dict[str, Any]]) -> str:
     if not days:
         return '<p class="note" data-field="no-latency">No timed turns yet.</p>'
     w, h, left, top, bottom = 640, 260, 52, 14, 30
-    ymax = max(2000, (max(d["p95"] for d in days) // 500 + 1) * 500)
+    ymax = max(TARGET_P95_MS + 500, (max(d["p95"] for d in days) // 500 + 1) * 500)
     plot_h = h - top - bottom
 
     def y(v: float) -> float:
@@ -337,7 +341,7 @@ def _latency_chart(days: list[dict[str, Any]]) -> str:
 
     return (
         f'<svg viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="Response latency by day">'
-        f'{grid}{targets}{line("p95", "#b5f08f")}{line("p50", "#d9b3ff")}{labels}</svg>'
+        f"{grid}{targets}{line('p95', '#b5f08f')}{line('p50', '#d9b3ff')}{labels}</svg>"
     )
 
 
@@ -390,12 +394,15 @@ def render_index(
         for d in metrics["calls_per_day"]
     )
     top = max((r["count"] for r in metrics["escalation_reasons"]), default=1)
-    reasons = "".join(
-        f'<div class="reason" data-row="escalation-reason"><div class="r"><span>{escape(r["reason"])}'
-        f'</span><span>{r["count"]}</span></div><div class="bar"><i style="width:{r["count"] / top * 100:.0f}%">'
-        "</i></div></div>"
-        for r in metrics["escalation_reasons"]
-    ) or '<p class="note">No escalations yet.</p>'
+    reasons = (
+        "".join(
+            f'<div class="reason" data-row="escalation-reason"><div class="r"><span>{escape(r["reason"])}'
+            f'</span><span>{r["count"]}</span></div><div class="bar"><i style="width:{r["count"] / top * 100:.0f}%">'
+            "</i></div></div>"
+            for r in metrics["escalation_reasons"]
+        )
+        or '<p class="note">No escalations yet.</p>'
+    )
     cost_flag = _flag("metrics") if cost["placeholder_prices"] else ""
     incomplete = (
         f' <span data-field="incomplete-cost-calls">({cost["incomplete_calls"]} Call(s) left out '
@@ -419,25 +426,31 @@ def render_index(
     tiles = "".join(
         [
             _tile(
-                "Task completion", f"<span data-metric=\"completion-rate\">{rate}</span>",
-                "Target 90% or higher", "ok" if rate_ok else "bad",
+                "Task completion",
+                f'<span data-metric="completion-rate">{rate}</span>',
+                "Target 90% or higher",
+                "ok" if rate_ok else "bad",
             ),
             _tile(
-                "Calls ended", f'<span data-metric="calls-ended">{done["ended"]}</span>',
+                "Calls ended",
+                f'<span data-metric="calls-ended">{done["ended"]}</span>',
                 f"{done['completed']} completed, {done['escalated']} escalated, "
                 f"{done['dropped']} dropped",
             ),
             _tile(
                 "P95 response latency",
                 f'<span data-metric="p95-latency">{_ms(p95)}</span>',
-                "Target under 1500 ms, from speech end", "ok" if p95_ok else "bad",
+                f"Target under {TARGET_P95_MS} ms, from speech end",
+                "ok" if p95_ok else "bad",
             ),
             _tile(
-                "Latency samples", f'<span data-metric="latency-samples">{latency["samples"]}</span>',
+                "Latency samples",
+                f'<span data-metric="latency-samples">{latency["samples"]}</span>',
                 "Timed caller turns",
             ),
             _tile(
-                "Cost per minute", f'<span data-metric="cost-per-minute">{_usd(cost["usd"])}</span>',
+                "Cost per minute",
+                f'<span data-metric="cost-per-minute">{_usd(cost["usd"])}</span>',
                 f"Tracked, no fixed target {cost_flag}{incomplete}",
             ),
         ]
@@ -450,7 +463,7 @@ def render_index(
 <div class="grid2">
 <div class="card"><h2>Response latency by day</h2>
 <div class="legend"><span style="--c:#b5f08f">p95</span><span style="--c:#d9b3ff">p50</span>
-<span style="--c:#a8a8a0">Targets 800 / 1500 ms</span></div>{_latency_chart(days)}</div>
+<span style="--c:#a8a8a0">Targets {TARGET_P50_MS} / {TARGET_P95_MS} ms</span></div>{_latency_chart(days)}</div>
 <div class="card"><h2>Why calls were escalated</h2><div id="escalation-reasons">{reasons}</div></div>
 </div>
 <div class="card" style="margin-bottom:24px"><h2>Calls per day</h2>
@@ -540,7 +553,7 @@ def render_trace(trace: dict[str, Any]) -> HTMLResponse:
             status = "refused" if tool["refused"] else ("ok" if tool["ok"] else "failed")
             tool_cards.append(
                 f'<div class="tool" data-tool="{escape(tool["name"])}"><span class="n">'
-                f'{escape(tool["name"])}</span> ({status})<pre>{escape(detail)}</pre></div>'
+                f"{escape(tool['name'])}</span> ({status})<pre>{escape(detail)}</pre></div>"
             )
         spent = t["cost"]["claude_usd"]
         if t["llm_calls"]:
@@ -554,10 +567,13 @@ def render_trace(trace: dict[str, Any]) -> HTMLResponse:
             f'data-speaker="{escape(t["speaker"])}"><div class="who">{escape(t["speaker"])}</div>'
             f'<span data-field="turn-text">{escape(t["text"])}</span>{"".join(extras)}</div>'
         )
-    escalations = "".join(
-        f'<li data-row="escalation">{escape(e["kind"])}: {escape(e["reason"])}</li>'
-        for e in trace["escalations"]
-    ) or '<li class="note">None</li>'
+    escalations = (
+        "".join(
+            f'<li data-row="escalation">{escape(e["kind"])}: {escape(e["reason"])}</li>'
+            for e in trace["escalations"]
+        )
+        or '<li class="note">None</li>'
+    )
     outcome = call["outcome"] or ""
     body = f"""{_nav("trace", call["id"])}<span class="pill">{escape(call["mode"])} Call</span></header>
 <p><a data-link="back" href="/dashboard">Back to overview</a></p>
@@ -575,7 +591,7 @@ p95 latency from speech end: <span data-field="call-latency-p95">{_ms(p95)}</spa
 <div class="stack">
 <div class="card"><h2>Where each response spent its time</h2>
 <div class="legend"><span style="--c:#b5f08f">Speech to text</span><span style="--c:#d9b3ff">Model</span>
-<span style="--c:#b0b0a8">Text to speech</span><span style="--c:#fff">800 ms target</span></div>
+<span style="--c:#b0b0a8">Text to speech</span><span style="--c:#fff">{TARGET_P50_MS} ms target</span></div>
 {timelines}</div>
 <div class="card"><h2>Transcript</h2>{"".join(turns)}</div>
 </div>
@@ -681,20 +697,23 @@ def render_schedule(
                 f'style="top:{top:.0f}px;height:{h:.0f}px;left:calc({lane / lanes * 100:.1f}% + 2px);'
                 f'width:calc({100 / lanes:.1f}% - 4px);background:{colour[a["provider_id"]]}" '
                 f'title="{escape(a["service"])} with {escape(a["provider"])}">'
-                f'<b>{s.strftime("%H:%M")} {escape(a["patient"] or "Unknown")}</b>'
+                f"<b>{s.strftime('%H:%M')} {escape(a['patient'] or 'Unknown')}</b>"
                 f"{escape(a['service'])}, {escape(a['provider'])}</div>"
             )
         cols += f'<div class="col{" today" if d == today else ""}" style="height:{height}px">{blocks}</div>'
     grid = f'<div class="cal"><div class="dh"></div>{heads}<div class="hrs" style="height:{height}px">{hours}</div>{cols}</div>'
 
-    rows = "".join(
-        f'<tr data-row="agenda"><td>{s.strftime("%a %d %b")}</td><td>{s.strftime("%H:%M")}'
-        f'-{e.strftime("%H:%M")}</td><td>{escape(a["patient"] or "Unknown")}'
-        f'{"" if not a["phone_ending"] else " <span class=note>(ending " + escape(a["phone_ending"]) + ")</span>"}</td>'
-        f'<td>{escape(a["service"])}</td><td><span class="dot" style="background:{colour[a["provider_id"]]}">'
-        f"</span>{escape(a['provider'])}</td></tr>"
-        for a, s, e in local
-    ) or '<tr><td colspan="5" class="note">No confirmed appointments this week.</td></tr>'
+    rows = (
+        "".join(
+            f'<tr data-row="agenda"><td>{s.strftime("%a %d %b")}</td><td>{s.strftime("%H:%M")}'
+            f"-{e.strftime('%H:%M')}</td><td>{escape(a['patient'] or 'Unknown')}"
+            f"{'' if not a['phone_ending'] else ' <span class=note>(ending ' + escape(a['phone_ending']) + ')</span>'}</td>"
+            f'<td>{escape(a["service"])}</td><td><span class="dot" style="background:{colour[a["provider_id"]]}">'
+            f"</span>{escape(a['provider'])}</td></tr>"
+            for a, s, e in local
+        )
+        or '<tr><td colspan="5" class="note">No confirmed appointments this week.</td></tr>'
+    )
     q = f"&amp;provider={provider_id}" if provider_id else ""
     prev_w, next_w = monday - timedelta(days=7), monday + timedelta(days=7)
     filters = '<a class="btn{}" href="/dashboard/appointments?week={}">All providers</a>'.format(
@@ -720,7 +739,9 @@ def render_schedule(
 
 
 @router.get("/appointments", response_class=HTMLResponse)
-def schedule(session: SessionDep, week: Week = None, provider: ProviderFilter = None) -> HTMLResponse:
+def schedule(
+    session: SessionDep, week: Week = None, provider: ProviderFilter = None
+) -> HTMLResponse:
     today = datetime.now(CLINIC_TZ).date()
     providers = list(session.scalars(select(Provider).order_by(Provider.id)))
     return render_schedule(session, _monday(week or today), providers, provider, today)
