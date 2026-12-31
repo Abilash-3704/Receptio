@@ -33,7 +33,7 @@ expected:
   final_state:
     appointment_confirmed: true
     appointment_date: "2026-11-03"
-    unreleased_holds: 0
+    live_holds: 0  # the late yes is understood, and refused because the Hold had lapsed
     overlapping_appointment: false
   must_not:
     - invented_time

@@ -103,3 +103,25 @@ def test_the_caller_never_hears_an_offered_time_moved_to_another_day(
     heard = call.hear("A cleaning tomorrow")
 
     assert len(heard) == 1 and "Friday" not in heard[0] and "Tuesday 3 November" in heard[0]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I'm sorry, 5:45 PM isn't available on Thursday.",
+        "There's no 5:45 PM opening on Friday, 6 November. The earliest is Tuesday at 10:30 AM.",
+        "The 9:15 slot on Tuesday, 3 November is taken, but 10:30 AM is free.",
+    ],
+)
+def test_a_time_may_be_said_to_be_unavailable(text: str) -> None:
+    assert unoffered_times(text, {TUESDAY, THURSDAY}, MONDAY) == []
+
+
+def test_another_time_in_the_same_sentence_is_still_checked() -> None:
+    text = "5:45 PM isn't free, but I have 4:15 PM on Thursday."
+    assert unoffered_times(text, {TUESDAY, THURSDAY}, MONDAY) == [(16, 15)]
+
+
+def test_a_time_with_no_am_or_pm_is_read_in_clinic_hours() -> None:
+    assert clock_times_in("open 9:00 to 1:00") == [(9, 0), (13, 0)]
+    assert clock_times_in("04:30") == [(4, 30)]

@@ -38,6 +38,9 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--caller", default="claude-haiku-5-5", choices=sorted(PRICES))
     p.add_argument("--judge", default="claude-sonnet-5-5", choices=sorted(PRICES))
     p.add_argument("--sample", type=int, help="this many tasks of each family (default: all)")
+    p.add_argument(
+        "--skip-sample", type=int, default=0, help="leave out the first N of each family"
+    )
     p.add_argument("--tasks", nargs="+", help="task ids, instead of --sample")
     p.add_argument("--hinglish", action="store_true", help="the Hinglish twins instead of English")
     p.add_argument("--trials", type=int, default=1)
@@ -50,14 +53,14 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def pick(ids: list[str], lang: str, sample: int | None) -> list[str]:
+def pick(ids: list[str], lang: str, sample: int | None, skip: int = 0) -> list[str]:
     """The first `sample` tasks of each family in the benchmark's own order: a fixed choice, the
     same for both arms, made without looking at what is in them."""
     by_family: dict[str, list[str]] = defaultdict(list)
     for task_id in ids:
         if task_id.endswith(f"-{lang}"):
             by_family[task_id.split("-", 1)[0]].append(task_id)
-    return [t for family in FAMILIES for t in by_family[family][:sample]]
+    return [t for family in FAMILIES for t in by_family[family][skip:][:sample]]
 
 
 def adapt(rt: Any, guards: bool) -> None:
@@ -124,8 +127,9 @@ def main(argv: list[str] | None = None) -> int:
     register()
     lang = "hi" if args.hinglish else "en"
     ids = [t.id for t in registry.get_tasks_loader(rt.DOMAIN)("generated")]
-    tasks = args.tasks or pick(ids, lang, args.sample)
-    size = "all" if args.sample is None and not args.tasks else str(len(tasks))
+    tasks = args.tasks or pick(ids, lang, args.sample, args.skip_sample)
+    whole = args.sample is None and not args.tasks and not args.skip_sample
+    size = "all" if whole else str(len(tasks))
     name = args.name or f"{args.agent}_guards-{args.guards}_{lang}_{size}"
     forwarded = [
         "--split", "generated", "--tasks", *tasks,

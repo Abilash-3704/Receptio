@@ -20,6 +20,6 @@ fi
 git -C "$data" checkout -q "$tau2"
 cd "$dir"
 uv sync --frozen --extra dev
-# What Receptio's own modules import.
-uv pip install -q pydantic-settings==2.14.1 sqlalchemy==2.0.49
+# What Receptio's own modules import. --python: otherwise an activated environment gets them.
+uv pip install -q --python .venv/bin/python pydantic-settings==2.14.1 sqlalchemy==2.0.49
 echo "Ready. Next: benchmarks/carecall/bench --guards off --sample 3 --max-usd 1"

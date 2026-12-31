@@ -405,6 +405,7 @@ class ToolBox:
         state.awaiting_cancel_answer = True
         state.cancel_agreed = False
         speech = f"Just to check: you'd like to cancel your {state.target.label}. Is that right?"
+        state.read_back_speech = speech
         return ToolResult(True, speak=speech)
 
     def _tool_cancel_appointment(self) -> ToolResult:
@@ -480,6 +481,7 @@ class ToolBox:
                 f"{state.hold.offer.label}. We'll message {state.patient_phone}. "
                 "Is that all correct?"
             )
+        state.read_back_speech = speech
         return ToolResult(True, speak=speech)
 
     def _tool_confirm_appointment(self) -> ToolResult:

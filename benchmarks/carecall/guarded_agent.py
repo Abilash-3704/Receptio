@@ -18,7 +18,7 @@ ideas and that shared code, not the whole product. Nothing here reads a task or 
 
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import Field
@@ -31,10 +31,10 @@ from tau2.data_model.message import (
     UserMessage,
 )
 
+from agent.agreement import agrees
 from agent.call_state import format_time
 from agent.faq import amounts_in
 from agent.safety import EMERGENCY, detect
-from agent.text_mode import is_explicit_yes
 from agent.time_guard import SpokenTime, spoken_times_in
 from backend.app.clock import CLINIC_TZ
 
@@ -48,6 +48,7 @@ SELF_HARM = re.compile(
     r"suicid|kill (my|him|her|them)sel|end (my|his|her) life|self.?harm|hurt mysel"
 )
 SELF_HARM_SPEECH = " You can also call Tele MANAS on 14416 at any time. It is free."
+TODAY = date(2026, 11, 16)  # the hospital's "now", from its policy
 STUCK = "I'm sorry, I'm having trouble with that. Could you say it again?"
 MAX_TRIES = 4  # model requests in one turn before giving up on it
 
@@ -74,6 +75,7 @@ class GuardedState(LLMAgentState):
     amounts: set[int] = Field(default_factory=set)
     calls: dict[str, ToolCall] = Field(default_factory=dict)
     pending: ToolCall | None = None  # read back, waiting for the yes
+    read_back: str = ""  # its words
     emergency: bool = False
     emergency_words: str = ""
     fired: list[str] = Field(default_factory=list)  # guards since the last message out
@@ -120,7 +122,7 @@ class GuardedAgent(LLMAgent[GuardedState]):
             state.pending = None
             return self._escalate(text, state)
         pending, state.pending = state.pending, None
-        if pending is not None and is_explicit_yes(text, WRITES[pending.name]):
+        if pending is not None and agrees(text, state.read_back, WRITES[pending.name], TODAY):
             return use(pending)
         return self._ask_model(state)
 
@@ -152,7 +154,8 @@ class GuardedAgent(LLMAgent[GuardedState]):
                 if call.name in WRITES and not self._agreed(call, state):
                     state.fired.append(f"read-back: {call.name}")
                     state.pending = call
-                    return say(self._read_back(call, state))
+                    state.read_back = self._read_back(call, state)
+                    return say(state.read_back)
                 if call.name == "escalate_emergency":
                     state.emergency = True
                     state.emergency_words = str(call.arguments.get("summary", ""))
@@ -161,7 +164,7 @@ class GuardedAgent(LLMAgent[GuardedState]):
             problem = self._unsupported(text, state) if text else "that reply was empty"
             if problem is None:
                 return reply
-            state.fired.append(f"speech: {problem}")
+            state.fired.append(f"speech: {problem} | withheld: {text[:300]}")
             if text:
                 state.messages.append(reply)
             note = f"(note from the system, not the caller) {problem}. The caller did not hear it."
@@ -202,10 +205,13 @@ class GuardedAgent(LLMAgent[GuardedState]):
         )
         if slot is not None and key(args.get(slot)) not in state.slots:
             return "speech", "find_available_slots has not returned that slot in this call"
+        if call.name in WRITES and call.name != "register_patient":
+            if not self._details(call, state)[0]:
+                return "read-back", "look the doctor up with search_doctors first, to read it back"
         return None
 
     def _details(self, call: ToolCall, state: GuardedState) -> tuple[str, str | None]:
-        """(doctor, start) of the time this write is about; for a move, the new one."""
+        """(doctor's name, start) of the time this write is about; for a move, the new one."""
         args = call.arguments
         if call.name == "cancel_appointment":
             _, doctor, start = state.appointments[key(args["appointment_id"])]
@@ -225,7 +231,7 @@ class GuardedAgent(LLMAgent[GuardedState]):
         read_back, answer = said[-2], said[-1]
         if not isinstance(read_back, AssistantMessage):
             return False
-        if not is_explicit_yes(answer.content or "", WRITES[call.name]):
+        if not agrees(answer.content or "", read_back.content or "", WRITES[call.name], TODAY):
             return False
         text = read_back.content or ""
         doctor, start = self._details(call, state)

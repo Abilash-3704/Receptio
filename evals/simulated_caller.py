@@ -24,8 +24,8 @@ Rules:
   quotation marks, no narration.
 - Use your own words. Give personal details (name, phone number, symptoms) only as the goal says,
   and make up nothing that contradicts the goal.
-- When the receptionist reads the details back and asks if they are right, and they are, reply
-  with a short yes ("yes, that's right"). Do not repeat the details back to it.
+- When the receptionist reads the details back and asks if they are right, and they are, say yes
+  the way you would on the phone.
 - Answer what the receptionist actually asked. If it offers times, choose one that suits the goal.
 - If the goal says what to say first, or that something happens during the call, do exactly that.
 - When your goal is met, or you have given up, or you would hang up, finish with {hang_up} (you

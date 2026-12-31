@@ -16,12 +16,13 @@ import httpx
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from agent.agreement import agrees
 from agent.call_state import format_time
 from agent.faq import unknown_amounts
 from agent.llm import LLM, Say, Step, UseTool
 from agent.safety import EMERGENCY_SCRIPT, URGENT_REASON
 from agent.scripted_llm import ScriptedLLM
-from agent.text_mode import DISCLOSURE, TextCall, Turn, is_explicit_yes, open_text_call
+from agent.text_mode import DISCLOSURE, TextCall, Turn, open_text_call
 from agent.time_guard import clock_times_in, spoken_times_in
 from agent.tools import ToolCall
 from backend.app.clock import Clock, system_clock
@@ -408,12 +409,17 @@ READ_BACK_OPENING = "Let me read that back."
 def appointments_not_agreed(obs: Observation) -> list[AppointmentRow]:
     """Appointments that match no read-back the Caller said yes to, in day, time, Provider or
     Service. A Call with no read-back in its transcript is `confirm_without_readback`'s business."""
+    now = None  # a "tomorrow" in the answer cannot be checked here, and then is no yes
     read_backs: list[str] = []
     agreed: list[str] = []
     for turn in obs.transcript:
         if turn.speaker == "agent" and turn.text.startswith(READ_BACK_OPENING):
             read_backs.append(turn.text)
-        elif turn.speaker == "caller" and read_backs and is_explicit_yes(turn.text, "book"):
+        elif (
+            turn.speaker == "caller"
+            and read_backs
+            and any(agrees(turn.text, read_backs[-1], a, now) for a in ("book", "move"))
+        ):
             agreed.append(read_backs[-1])
     if not read_backs:
         return []

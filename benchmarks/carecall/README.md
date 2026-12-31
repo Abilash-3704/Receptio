@@ -29,4 +29,14 @@ Leave out `--sample` for all 120 English tasks.
 - **Text only.** Nothing here tests speech recognition, interruptions or latency.
 - **The caller and judge are Claude models**, where the published results used gpt-oss-120b and Qwen3-Next 80B. The two arms compare fairly with each other; compare with published scores only loosely.
 - **One known contact with the tasks.** While building this, a routing task's wording ("you have no chest pain") showed that the detector fired on symptoms a caller rules out. That was fixed in Receptio before any run. No other rule was changed after reading tasks. Fixes made after looking at failures must be reported as such, with both scores.
-- **Not run yet.** No result exists until one is written to this folder.
+- **The guards were changed after the pilot.** See below. The pilot's 21 tasks are used up: report the other 99.
+
+## Pilot, 2026-12-31 (21 tasks, Claude Haiku 5.5, 0.56 USD)
+
+| | Guards off | Guards on |
+|---|---|---|
+| Passed | 21/21 | 16/21 |
+
+The guards made it worse. Three of the five losses were Receptio's rule for what counts as a yes, which refused 41 of 51 answers to a read-back, nearly all of them plain agreement. In the other two no guard caused the failure. The guards also withheld replies saying a time was *not* free. Both are fixed in Receptio's own code (`agent/agreement.py`, `agent/time_guard.py`), and the adapter now looks a doctor up before reading a name back.
+
+Run the rest with `--skip-sample 3`, which leaves the pilot's tasks out.

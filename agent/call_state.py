@@ -75,6 +75,8 @@ class CallState:
     limit_reached: bool = False
     awaiting_read_back_answer: bool = False
     read_back_agreed: bool = False
+    # The read-back the Caller is answering (a booking, a move or a cancellation), word for word.
+    read_back_speech: str = ""
     appointment_id: int | None = None
     # The Hold that became the Confirmed Appointment above: a second confirm of it is a success.
     confirmed_hold_id: int | None = None

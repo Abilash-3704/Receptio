@@ -191,3 +191,22 @@ def test_the_sample_is_the_same_for_both_arms_and_covers_every_family() -> None:
     picked = run.pick(ids, "en", 2)
 
     assert len(picked) == 14 and all(t.endswith("-en") for t in picked)
+    rest = run.pick(ids, "en", None, skip=2)
+    assert len(rest) == 7 and not set(rest) & set(picked)
+
+
+def test_a_chatty_yes_to_the_codes_read_back_books_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = Desk(monkeypatch, [*LOOKUP, BOOK])
+    desk.hears("Dr Nair on Tuesday the 24th at 5:15 please")
+
+    desk.script = ["You are booked."]
+    desk.hears("Yes, that's all correct. Tuesday 24 November at 5:15 PM. Thank you very much!")
+
+    assert desk.ran[-1] == "book_appointment"
+
+
+def test_a_read_back_always_names_the_doctor(monkeypatch: pytest.MonkeyPatch) -> None:
+    no_doctor = [("verify_patient", RAGHAVENDRA), FIND, BOOK]
+    desk = Desk(monkeypatch, [*no_doctor, ("search_doctors", {"name": "Nair"}), BOOK])
+
+    assert "Dr. Aishwarya Nair" in desk.hears("Tuesday the 24th at 5:15 please")
