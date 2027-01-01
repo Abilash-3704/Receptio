@@ -25,16 +25,45 @@ _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _DOCTOR = re.compile(r"\bDr\b\.?(?=\s+\w)")
 
 
+# "Rs 6,000" is read as the letters "R S" (heard on a real Call), and the word belongs after the
+# number: "6,000 to 15,000 rupees".
+_RS = r"(?:\bRs\b\.?|\bINR\b|₹)"
+_AMOUNT = r"\d+(?:,\d+)*(?:\.\d+)?(?:\s*(?:lakhs?|crores?|thousand|hundred)\b)?"
+_RS_AFTER = r"(?:\bRs\b|\bINR\b|₹)"  # a full stop after it ends the sentence
+_RUPEE_RANGE = re.compile(
+    rf"{_RS}\s*({_AMOUNT})(?:/-)?\s*(to|and|or|-|–|—)\s*({_RS}\s*)?({_AMOUNT})(?:/-)?"
+    rf"(\s*(?:rupees\b|{_RS_AFTER}))?",
+    re.IGNORECASE,
+)
+_RUPEES = re.compile(
+    rf"{_RS}\s*({_AMOUNT})(?:/-)?(?:\s*rupees\b)?|({_AMOUNT})\s*{_RS_AFTER}",
+    re.IGNORECASE,
+)
+
+
+def _say_rupees(text: str) -> str:
+    def span(m: re.Match[str]) -> str:
+        if m[2].lower() in ("and", "or") and not (m[3] or m[5]):
+            return m[0]  # "Rs 500 and 2 visits": the second number is not money
+        return f"{m[1]} {m[2] if m[2].isalpha() else 'to'} {m[4]} rupees"
+
+    def one(m: re.Match[str]) -> str:
+        amount = m[1] or m[2]
+        return f"{amount} {'rupee' if amount == '1' else 'rupees'}"
+
+    return _RUPEES.sub(one, _RUPEE_RANGE.sub(span, text))
+
+
 _LIST_MARK = re.compile(r"^\s*(?:\d{1,2}[.)]|[-*•])\s+")
 
 
 def for_speech(text: str) -> str:
-    """The reply as it should be said: "Doctor", no list numbers ("1. 9:00 AM" is heard as "one
-    nine AM"), no bold marks, and a pause at the end of each line."""
+    """The reply as it should be said: "Doctor", "rupees", no list numbers ("1. 9:00 AM"
+    is heard as "one nine AM"), no bold marks, and a pause at the end of each line."""
     lines = [_LIST_MARK.sub("", line).strip() for line in text.replace("**", "").splitlines()]
     lines = [line for line in lines if line]
     ended = [line if line[-1] in ".!?,;:" else line + "." for line in lines[:-1]] + lines[-1:]
-    return _DOCTOR.sub("Doctor", " ".join(ended))
+    return _say_rupees(_DOCTOR.sub("Doctor", " ".join(ended)))
 
 
 def split_sentences(text: str) -> list[str]:

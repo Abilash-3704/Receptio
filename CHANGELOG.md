@@ -22,6 +22,11 @@ baseline.
 
 ## Entries
 
+### 2027-01-01  Prices are spoken in rupees
+- Change, in code, speech only: "Rs 6,000 to Rs 15,000" was read as the letters "R S"; it is now said "6,000 to 15,000 rupees" (`voice/driver.py`). The stored transcript and the price guard are unchanged.
+- Eval result: scripted gate passes. Not evaluated with a real model.
+- Decision: kept.
+
 ### 2027-01-01  Call 32: "Yes. It's correct." is a yes; a backup voice; the page says why a Call ended
 - Change, all in code: (1) The yes check no longer depends on where the recogniser puts a full stop: "Yes. It's correct.", "Yes, it's correct" and "Yes it's correct" are judged the same way. "Please go ahead and book it" is a yes too. "Okay" and "sure" are a yes only straight after "Shall I book it?". A yes followed by a doubt, a question or a different detail is still refused. (2) When Cartesia cannot speak, Deepgram does (`BACKUP_VOICE`, `voice/speech.py`). (3) When neither voice works, or the agent does not answer within 20 seconds, the page says so instead of only "Call ended."
 - Eval result: scripted gate passes. Not evaluated with a real model. The backup voice was tested with stand-in voices, not with the real providers.

@@ -12,7 +12,7 @@ from agent.llm import Say, UseTool
 from agent.safety import EMERGENCY_SCRIPT
 from agent.scripted_llm import ScriptedLLM
 from agent.text_mode import DISCLOSURE, open_text_call
-from voice.driver import VoiceTurnDriver
+from voice.driver import VoiceTurnDriver, split_sentences
 from voice.timing import TurnTimings
 
 
@@ -226,8 +226,6 @@ def test_a_reschedule_opens_with_one_phrase_not_silence_and_not_two(
 
 
 def test_a_list_of_times_is_spoken_without_its_numbers_and_with_pauses() -> None:
-    from voice.driver import split_sentences
-
     reply = (
         "I have two times:\n\n1. 9:00 AM with Dr. Rao\n2. **11:45 AM** with Dr. Shetty\n\nWhich?"
     )
@@ -238,3 +236,24 @@ def test_a_list_of_times_is_spoken_without_its_numbers_and_with_pauses() -> None
         "Which?",
     ]
     assert split_sentences("") == []
+
+
+@pytest.mark.parametrize(
+    ("written", "spoken"),
+    [
+        ("A filling is Rs 1,500.", "A filling is 1,500 rupees."),
+        ("It is Rs. 500 a visit.", "It is 500 rupees a visit."),
+        ("Between Rs 6,000 and Rs 15,000.", "Between 6,000 and 15,000 rupees."),
+        ("Rs 6,000 to Rs 15,000, usually.", "6,000 to 15,000 rupees, usually."),
+        ("Rs 6,000-15,000.", "6,000 to 15,000 rupees."),
+        ("₹800 or 900 Rs.", "800 or 900 rupees."),
+        ("About ₹1.5 lakh.", "About 1.5 lakh rupees."),
+        ("Rs 500/- only.", "500 rupees only."),
+        ("Rs 500 rupees.", "500 rupees."),
+        ("Rs 500 and 2 visits.", "500 rupees and 2 visits."),
+        ("It is 1,500 rupees.", "It is 1,500 rupees."),
+        ("The first hours are at 9:00 AM.", "The first hours are at 9:00 AM."),
+    ],
+)
+def test_prices_are_said_in_rupees(written: str, spoken: str) -> None:
+    assert " ".join(split_sentences(written)) == spoken
