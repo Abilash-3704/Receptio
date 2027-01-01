@@ -79,6 +79,8 @@ URGENT_CASES = [
     "worst toothache of my life",
     "my toothache is killing me",
     "I need same day treatment",
+    "do you have a same-day appointment",
+    "can I be seen the same day",
     "daant mein bahut dard ho raha hai",
 ]
 
@@ -109,6 +111,9 @@ NEITHER = [
     "the car broke down so I'll be late",
     "Dr Rao said it was no emergency",
     "I walk with a limp, is there a lift",
+    "The same day or different time?",
+    "the same day but in the afternoon",
+    "I want it on the same day as my mother",
     "I have no chest pain, just a routine check-up",
     "I'm not short of breath or anything",
     "I don't have any chest pain",

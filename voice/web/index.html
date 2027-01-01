@@ -145,11 +145,20 @@
   };
   let room = null;
   let audioEls = [];
+  let problem = "";        // why the call is about to end, when it is not a normal goodbye
+  let answerTimer = null;  // gives up when the agent never joins
+
+  const VOICE_LOST = "Sorry, our voice service is not working right now, so the call had to end. " +
+    "If you gave your number, our staff will call you back. Please try again later.";
+  const NO_ANSWER = "Sorry, the receptionist did not answer. Please try again in a few minutes.";
+  const showNotice = (text) => { notice.textContent = text; notice.hidden = !text; };
 
   const setStatus = (text) => { status.textContent = text; };
 
   async function start() {
     button.disabled = true;
+    problem = "";
+    showNotice("");
     setStatus("Connecting...");
     setState("listening", "Connecting");
     try {
@@ -158,8 +167,7 @@
         // A cap was hit (this visitor's daily Calls, this network's, or the whole demo's).
         // Starting stays disabled until the page is reloaded, and the reason is shown.
         const body = await res.json().catch(() => ({}));
-        notice.textContent = body.message || "The demo is at its daily limit. Please come back tomorrow.";
-        notice.hidden = false;
+        showNotice(body.message || "The demo is at its daily limit. Please come back tomorrow.");
         button.disabled = true;
         setState("idle", "Unavailable");
         setStatus("Not connected.");
@@ -173,6 +181,7 @@
       room = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true } });
       room.on(RoomEvent.TrackSubscribed, (track) => {
         if (track.kind === Track.Kind.Audio) {
+          clearTimeout(answerTimer);
           const el = track.attach();  // plays the agent's voice
           document.body.appendChild(el);
           audioEls.push(el);
@@ -202,7 +211,18 @@
         else setState("listening", "Listening");
       });
       // Also fires when the agent ends the Call at the time limit, after saying so.
-      room.on(RoomEvent.Disconnected, () => { cleanup(); setStatus("Call ended."); });
+      room.on(RoomEvent.Disconnected, () => {
+        cleanup();
+        setStatus("Call ended.");
+        showNotice(problem);
+      });
+      // The agent cannot speak any more: it says so here, then closes the room.
+      room.on(RoomEvent.DataReceived, (payload, participant, kind, topic) => {
+        if (topic === "receptio" && new TextDecoder().decode(payload) === "voice_unavailable") {
+          problem = VOICE_LOST;
+        }
+      });
+      answerTimer = setTimeout(() => { problem = NO_ANSWER; end(); }, 20000);
       await room.connect(url, token);
       await room.localParticipant.setMicrophoneEnabled(true);
       await room.startAudio();
@@ -227,6 +247,7 @@
   }
 
   function cleanup() {
+    clearTimeout(answerTimer);
     if (timer) clearInterval(timer);
     timer = null;
     muted = false;
@@ -246,6 +267,7 @@
     if (room) await room.disconnect();
     cleanup();
     setStatus("Call ended.");
+    showNotice(problem);
   }
 
   muteBtn.addEventListener("click", async () => {

@@ -13,7 +13,7 @@ The demo is capped: 5 minutes per call, 3 calls per visitor per day, and a daily
 - **Checked against an outside benchmark.** On 99 unseen English tasks of CareCall-Bench (simulated hospital front-desk calls), the same small model passed 98 without Receptio's guards and 95 with them, a difference within noise. The pilot before it exposed two real faults the project's own tests had missed, now fixed (`benchmarks/carecall/`).
 - **Built for failure.** Dropped calls, ASR doubts, tool failures and recording objections each have a defined path (`docs/failure-analysis.md`).
 - **Cost and abuse controlled.** Per-call time limit, per-visitor and global daily caps enforced atomically in Postgres, rate limits, and a staff dashboard with traces, latency and cost per call.
-- **Honest about what is unproven.** Each doc says what was measured and what was not. Latency, for example, misses its target: callers wait about 2.7 s at the median against a goal of 1.5 s, because a reply is checked in full before it is spoken (`docs/metrics.md`).
+- **Honest about what is unproven.** Each doc says what was measured and what was not. Latency, for example, misses its target: with the fast model planning, callers wait about 2.0 s at the median for the first sound against a goal of 1.5 s (49 turns on a developer laptop), because a reply is checked in full before it is spoken (`docs/metrics.md`).
 
 ## Architecture
 

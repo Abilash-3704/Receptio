@@ -38,6 +38,14 @@ MOVE = (
         "Yes, that's correct. Thanks, that's all I needed today.",
         "Yes, that's all correct. Could you also help my brother now?",
         "Yeah, that's perfect, the 5th with Dr Rao.",
+        "That's good.",
+        "That's right.",
+        "Okay, that's all correct, thank you.",
+        "Sounds good.",
+        "It's fine.",
+        "Oh yes, that's right.",
+        "Okay. Yes. It's correct.",
+        "Yes, that is correct, I have to go now.",
     ],
 )
 def test_a_clear_yes_with_something_after_it_is_a_yes(text: str) -> None:
@@ -77,7 +85,16 @@ def test_a_clear_yes_with_something_after_it_is_a_yes(text: str) -> None:
         "Yes, that's correct. Please move it.",
         # No yes at all.
         "Uh-huh",
+        "Book it",
+        "Yes. Book it?",
         "Okay",
+        "That's good, but not with Dr. Rao.",
+        "That's right?",
+        "That's not right.",
+        "Is that good?",
+        "Good question.",
+        "That's fine, let me check with my mother.",
+        "Sounds good. Friday then.",
         "I guess so",
         "I've already said it is correct.",
         "Is that right?",
@@ -86,6 +103,98 @@ def test_a_clear_yes_with_something_after_it_is_a_yes(text: str) -> None:
 )
 def test_anything_less_is_not_a_yes(text: str) -> None:
     assert not agrees(text, BOOK, "book", TODAY)
+
+
+@pytest.mark.parametrize("separator", [". ", ", ", " ", "! "])
+@pytest.mark.parametrize("opening", ["Yes", "Yeah", "Yep", "Correct", "Yes, yes", "Yes please"])
+@pytest.mark.parametrize(
+    "rest",
+    [
+        "It's correct.",
+        "It is correct.",
+        "That's correct.",
+        "That's all correct. Thank you.",
+        "This is right.",
+        "Everything is correct.",
+        "Everything looks good.",
+        "All good.",
+        "I confirm.",
+        "Go ahead.",
+        "Please go ahead and book it.",
+        "Could you book it, please?",
+        "Thank you so much for your help.",
+        "Thursday 5 November at 10:30 AM with Dr. Anita Rao.",
+        "That's all I need today.",
+        "See you Thursday.",
+    ],
+)
+def test_where_the_full_stop_falls_does_not_matter(opening: str, separator: str, rest: str) -> None:
+    assert agrees(f"{opening}{separator}{rest}", BOOK, "book", TODAY)
+
+
+@pytest.mark.parametrize("separator", [". ", ", ", " "])
+@pytest.mark.parametrize(
+    "rest",
+    [
+        "I need to look at my calendar.",
+        "I need to make sure everything on my calendar is good.",
+        "I have a question.",
+        "It's not correct.",
+        "It's Friday.",
+        "Friday at 10:30 AM.",
+        "Thursday at 11:30 AM.",
+        "With Dr. Shetty.",
+        "Is that with Dr. Rao?",
+        "Is that with Dr. Rao",
+        "Thank you. I have a question.",
+        "Is it correct?",
+        "But book it for Friday.",
+        "Book it under my wife's name.",
+        "Cancel it.",
+        "Move it.",
+        "One moment.",
+        "My number changed.",
+    ],
+)
+def test_a_yes_followed_by_anything_else_is_still_refused(separator: str, rest: str) -> None:
+    assert not agrees(f"Yes{separator}{rest}", BOOK, "book", TODAY)
+
+
+@pytest.mark.parametrize(
+    "text", ["Please go ahead and book it.", "Go ahead.", "Please do.", "Perfect, thank you."]
+)
+def test_asking_for_the_booking_is_a_yes_without_the_word(text: str) -> None:
+    assert agrees(text, BOOK, "book", TODAY)
+    assert not agrees("Go ahead and book it.", CANCEL, "cancel", TODAY)
+
+
+@pytest.mark.parametrize(
+    ("text", "after_shall_i_book_it"),
+    [
+        ("Sure.", True),
+        ("Okay.", True),
+        ("Okay, thank you.", True),
+        ("Of course.", True),
+        ("Book it.", True),
+        ("Please.", True),
+        ("Uh-huh", False),
+        ("Okay?", False),
+        ("Okay, wait.", False),
+        ("Okay, but on Friday.", False),
+        ("Sure, Friday.", False),
+        ("No.", False),
+    ],
+)
+def test_okay_answers_shall_i_book_it_but_not_the_long_read_back(
+    text: str, after_shall_i_book_it: bool
+) -> None:
+    assert agrees(text, BOOK, "book", TODAY, asked_plainly=True) is after_shall_i_book_it
+    assert not agrees(text, BOOK, "book", TODAY)
+
+
+def test_a_move_repeating_the_old_time_is_not_a_yes() -> None:
+    assert agrees("Yes. It's correct.", MOVE, "move", TODAY)
+    assert not agrees("Yes. Tuesday 3 November at 10:00 AM.", MOVE, "move", TODAY)
 
 
 def test_a_cancellation_is_agreed_to_only_as_a_cancellation() -> None:

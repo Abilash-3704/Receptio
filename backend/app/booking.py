@@ -168,11 +168,14 @@ def record_read_back(
     return hold
 
 
+PHONE_DIGITS = 10  # an Indian number without its country code
+
+
 def _find_or_create_patient(session: Session, name: str, phone: str) -> Patient:
     full_name, key = normalise_name(name)
     phone = normalise_phone(phone)
     lookup = select(Patient).where(Patient.name_key == key, Patient.phone == phone)
-    patient = session.scalar(lookup.with_for_update())
+    patient = session.scalar(lookup.with_for_update()) or _same_person(session, key, phone)
     if patient is None:
         try:
             with session.begin_nested():
@@ -252,12 +255,28 @@ def identify(session: Session, name: str, phone: str) -> Patient:
         number = normalise_phone(phone)
     except HTTPException:
         raise reject(403, IDENTIFICATION_FAILED) from None
-    patient = session.scalar(
-        select(Patient).where(Patient.name_key == key, Patient.phone == number)
-    )
+    patient = _same_person(session, key, number)
     if patient is None:
         raise reject(403, IDENTIFICATION_FAILED)
     return patient
+
+
+def _same_person(session: Session, key: str, phone: str) -> Patient | None:
+    """The Patient with this name and number, however they were written down: "Abilash KM" is
+    "Abilash K. M.", and +91 98765 43210 is 98765 43210. Every letter of the name and the last ten
+    digits must still match. An exact match wins, then the newest."""
+    same_number = session.scalars(
+        select(Patient)
+        .where(Patient.phone.endswith(phone[-PHONE_DIGITS:]))
+        .order_by(Patient.id.desc())
+    ).all()
+    matches = [p for p in same_number if _letters(p.name_key) == _letters(key)]
+    exact = [p for p in matches if (p.name_key, p.phone) == (key, phone)]
+    return next(iter(exact or matches), None)
+
+
+def _letters(name: str) -> str:
+    return "".join(c for c in name if c.isalnum())
 
 
 def owned_appointment(

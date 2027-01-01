@@ -23,6 +23,8 @@ class VoiceSettings(BaseSettings):
     deepgram_api_key: SecretStr | None = None
     cartesia_api_key: SecretStr | None = None
     cartesia_voice: str = "f786b574-daa5-4673-aa0c-cbe3e8534c02"  # the plugin's default voice
+    # Deepgram voice used when Cartesia cannot speak (voice/speech.py). Empty switches it off.
+    backup_voice: str = "aura-2-andromeda-en"
     asr_model: str = "nova-3"
 
     # Turn-taking. 0.5 s is LiveKit's default; lowering it trades latency for cut-offs.

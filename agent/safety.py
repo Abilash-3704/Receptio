@@ -324,7 +324,17 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
         ),
         True,
     ),
-    (URGENT, _rule(r"\b(urgent|urgently|same day|emergency appointment)\b"), True),
+    # Asking to be seen today, not the words alone: "the same day, a different time" is a Caller
+    # moving an Appointment (a real Call was passed to staff for saying it).
+    (
+        URGENT,
+        _rule(
+            r"\bsame day (treatment|appointment|visit|care|service|slot|booking|emergency)\b"
+            r"|\b(need|seen|see me|treated) (a |on the |the )?same day\b(?! (but|at|different|or|as)\b)"
+        ),
+        True,
+    ),
+    (URGENT, _rule(r"\b(urgent|urgently|emergency appointment)\b"), True),
 ]
 
 

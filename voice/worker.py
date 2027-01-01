@@ -2,7 +2,8 @@
 """LiveKit agent worker: joins each new room and runs a voice Call on the shared agent core.
 
 Pipeline (livekit-agents 1.8.10): Silero VAD -> Deepgram streaming ASR -> `agent.text_mode.TextCall`
-(the same core as text mode, with the real Claude LLM) -> Cartesia streaming TTS. LiveKit owns
+(the same core as text mode, with the real Claude LLM) -> Cartesia streaming TTS, with a Deepgram
+backup voice (voice/speech.py). LiveKit owns
 transport, VAD, turn detection and barge-in; the agent core never sees LiveKit.
 
 Run (needs `uv sync --extra voice` and the provider keys in the environment or .env):
@@ -38,7 +39,7 @@ from livekit.agents.voice.events import (
     UserStateChangedEvent,
 )
 from livekit.plugins import anthropic as livekit_anthropic
-from livekit.plugins import cartesia, deepgram, silero
+from livekit.plugins import deepgram, silero
 
 from agent.anthropic_llm import make_anthropic_llm
 from agent.backend_client import make_backend_client
@@ -51,11 +52,17 @@ from voice.config import VoiceSettings
 from voice.driver import VoiceTurnDriver, watch_call_limits
 from voice.persist import storing
 from voice.resilience import AsrDropoutWatch, VoiceResilience
+from voice.speech import make_voice
 from voice.timing import TurnTimings
 
 logger = logging.getLogger("receptio.voice")
 logger.setLevel(logging.INFO)  # state and ASR events (names and counts only) reach the worker log
 install_log_redaction()  # names and phone numbers never reach this process's logs
+
+
+# Sent to the page when neither voice works; it shows a message in place of "Call ended."
+PAGE_TOPIC = "receptio"
+VOICE_LOST = "voice_unavailable"
 
 
 def last_user_text(chat_ctx: llm.ChatContext) -> str:
@@ -171,9 +178,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # never calls it: replies come from the agent core's own LLM (agent/anthropic_llm.py).
         llm=livekit_anthropic.LLM(model=agent_settings.llm_model, api_key=anthropic_key),
         stt=deepgram.STT(model=voice.asr_model, api_key=voice.deepgram_api_key.get_secret_value()),
-        tts=cartesia.TTS(
-            voice=voice.cartesia_voice, api_key=voice.cartesia_api_key.get_secret_value()
-        ),
+        tts=make_voice(voice),
         turn_handling={
             "turn_detection": "vad",
             "endpointing": {"min_delay": voice.min_endpointing_delay},
@@ -238,7 +243,16 @@ async def entrypoint(ctx: JobContext) -> None:
     # Provider failures (ticket 19). UNVERIFIED against real LiveKit and providers: see
     # docs/failure-analysis.md. Only errors LiveKit has given up on (not recoverable) are handled;
     # its own retries come first.
-    resilience = VoiceResilience(driver, speak, close)
+    async def close_without_a_voice() -> None:
+        # The Caller cannot be told aloud, so the page says it (voice/web/index.html).
+        try:
+            await ctx.room.local_participant.publish_data(VOICE_LOST, topic=PAGE_TOPIC)
+            await asyncio.sleep(0.3)  # let it arrive before the room goes
+        except Exception:  # noqa: BLE001 - the Call must close either way
+            logger.warning("could not tell the page that the voice failed")
+        await close()
+
+    resilience = VoiceResilience(driver, speak, close_without_a_voice)
     background: set[asyncio.Task[None]] = set()
 
     def spawn(coro: "Coroutine[Any, Any, None]") -> None:

@@ -79,6 +79,9 @@ Tests: `tests/test_failure_backend.py`, `tests/test_failure_llm.py`, `tests/test
 - [x] Retry succeeds: the apology is spoken
 - [x] Retry fails: Callback Request recorded, Hold released, room closed once, nothing spoken again
 - [x] A second error report after the apology gives up instead of looping
+- [x] Cartesia failing with Deepgram working: the same reply is spoken in the backup voice (`voice/speech.py`; LiveKit's real `FallbackAdapter` with stand-in voices). Call 31 (2026-12-31) ended mid-booking because Cartesia had no credits
+- [x] Neither voice works: the page shows why the Call ended
+- [ ] The backup voice on a real Call. To verify: set a wrong `CARTESIA_API_KEY`, make a Call, and check the whole Call is in the other voice
 - [ ] Cartesia or LiveKit actually raising: `session.say(...).wait_for_playout()` may not raise at all (LiveKit may report only through the `error` event), so the retry may happen only through `tts_error`. To verify: break the Cartesia key mid-Call. Also check whether LiveKit closes the session itself on a non-recoverable error, which would end the Call (dropped, with a follow-up) before our handler runs
 - [ ] The apology is not stored as an agent turn (the core is not involved when speech is what failed), so the stored Call lacks it
 
