@@ -76,7 +76,6 @@ def test_a_yes_that_changes_the_time_is_not_agreement_and_the_new_time_needs_its
             UseTool("place_hold", {"option": 1}),
             UseTool("read_back", {}),
             UseTool("confirm_appointment", {}),  # the earlier "yes" must not count
-            Say("Please say yes to confirm."),
             UseTool("confirm_appointment", {}),
             Say("Booked."),
         ]
@@ -86,7 +85,8 @@ def test_a_yes_that_changes_the_time_is_not_agreement_and_the_new_time_needs_its
     call.hear("Priya Sharma, 98765 43210")
 
     call.hear("Yes, wait, make it 4 not 3")  # answered by a fresh read-back for 4 o'clock
-    call.hear("Hmm, ok")  # not a yes
+    [asked] = call.hear("Hmm, ok")  # not a yes: code asks again
+    assert "clear yes or no" in asked
     assert [t.refused for t in call.tool_calls if t.name == "confirm_appointment"] == [True]
     assert "Priya Sharma" not in [a.patient for a in final_state(backend).confirmed]
     call.hear("Yes")

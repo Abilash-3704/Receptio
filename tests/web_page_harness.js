@@ -4,7 +4,7 @@
 const fs = require("fs");
 const vm = require("vm");
 
-const [, , pagePath, statusArg, bodyArg] = process.argv;
+const [, , pagePath, statusArg, bodyArg, then] = process.argv;
 const html = fs.readFileSync(pagePath, "utf8");
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 const source = scripts[scripts.length - 1][1];
@@ -19,6 +19,8 @@ function element() {
     addEventListener(name, fn) { this.listeners[name] = fn; },
     appendChild() {},
     remove() {},
+    replaceChildren() {},
+    classList: { add() {} },
   };
   // Elements start hidden iff the markup says so; mirror `hidden` from the HTML below.
   return el;
@@ -48,10 +50,29 @@ const fetch = async () => {
   };
 };
 
-class Room { on() {} }
-const LivekitClient = { Room, RoomEvent: {}, Track: { Kind: {} } };
+// The stub Room connects at once; `then` (5th argument) says what happens next: "voice_unavailable"
+// (the agent's message, then the room closes), "ended" (it just closes), "no_answer" (time passes).
+const handlers = {};
+class Room {
+  constructor() { this.localParticipant = { setMicrophoneEnabled: async () => {} }; }
+  on(event, fn) { handlers[event] = fn; }
+  async connect() {}
+  async startAudio() {}
+  async disconnect() { handlers.Disconnected(); }
+}
+const RoomEvent = {};
+for (const name of ["TrackSubscribed", "TranscriptionReceived", "ActiveSpeakersChanged",
+  "Disconnected", "DataReceived"]) RoomEvent[name] = name;
+const LivekitClient = { Room, RoomEvent, Track: { Kind: { Audio: "audio" } } };
 
-const context = { document, fetch, LivekitClient, console };
+const timeouts = [];
+const setTimeout = (fn) => timeouts.push(fn);
+const clearTimeout = (id) => { if (id) timeouts[id - 1] = null; };
+
+const context = {
+  document, fetch, LivekitClient, console, setTimeout, clearTimeout, TextDecoder, Uint8Array,
+  setInterval: () => 1, clearInterval() {},
+};
 context.window = context;
 vm.createContext(context);
 vm.runInContext(source, context);
@@ -60,8 +81,13 @@ vm.runInContext(source, context);
   const button = document.getElementById("toggle");
   await button.listeners.click();
   const fetchedAfterFirstClick = fetches;
+  if (then === "voice_unavailable") {
+    handlers.DataReceived(new TextEncoder().encode(then), {}, 0, "receptio");
+  }
+  if (then === "voice_unavailable" || then === "ended") handlers.Disconnected();
+  if (then === "no_answer") await timeouts.find(Boolean)();
   // A browser does not fire click on a disabled button, so neither does the harness.
-  if (!button.disabled) await button.listeners.click();
+  if (!then && !button.disabled) await button.listeners.click();
   const out = {
     buttonDisabled: button.disabled,
     buttonText: button.textContent,

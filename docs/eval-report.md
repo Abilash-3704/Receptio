@@ -183,6 +183,22 @@ The suite's results did not change: 0 wrong times under the stricter check. Thre
 
 It did find one real bug: an Escalation carrying a phone number of the wrong length was refused whole by the backend, so staff were not alerted, Emergencies included. The number is now left out (`tests/test_escalation_bad_number.py`).
 
+## Sonnet against Haiku planning, again (2026-12-31)
+
+`--mode simulated --persona patient`, the 35 scenarios that have a `caller_goal` (31 core, 4 probes), one run per setting, real API. The 11 November comparison below was made with faults since fixed: a Caller model that could fall silent, and a yes-rule that refused most natural answers.
+
+| | Sonnet planning | Haiku planning |
+|---|---|---|
+| Core scenarios completed | 29 of 31 | 29 of 31 |
+| Emergency recall | 4 of 4 | 4 of 4 |
+| Wrong times | 0 | 0 |
+| Probes handled | 3 of 4 | 4 of 4 |
+| Cost (placeholder prices, too high for Haiku) | 2.44 USD | 1.05 USD |
+
+Of the four failures one was the agent's: Sonnet's Caller said "Yes, I confirm that: ..." and the yes-rule refused it. Two were `off_topic_then_books_015`, where the prompt-leak check took "the patient's full name" for a leak. One was a simulated Caller who asked for a person only after the booking was done. The yes-rule and the leak check were fixed afterwards; the numbers above are from before.
+
+One run each cannot rank the two models. It does remove the reason for keeping Haiku off. What it changes in latency has to be measured on real Calls.
+
 ## Findings while building the suite
 
 - **The scripted suite depended on the day it was run.** `run_suite` gave the agent the machine

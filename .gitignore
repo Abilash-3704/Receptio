@@ -25,3 +25,6 @@ evals/reports/
 
 # voice-loop turn timing logs (summaries may go in docs, raw logs never committed)
 logs/
+
+# CareCall-Bench checkout and runs (benchmarks/carecall/setup.sh)
+.benchmarks/

@@ -78,8 +78,12 @@ services:
       CARTESIA_API_KEY: ${CARTESIA_API_KEY:?set CARTESIA_API_KEY in .env}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env}
       LLM_MODEL: ${LLM_MODEL:-claude-sonnet-5-5}
+      LLM_MODEL_FAST: ${LLM_MODEL_FAST:-claude-haiku-5-5}
+      # true: the fast model takes every step, not only the wording after a tool.
+      LLM_FAST_PLANNING: ${LLM_FAST_PLANNING:-false}
       CALL_MAX_SECONDS: ${CALL_MAX_SECONDS:-300}
       CALL_WARNING_SECONDS: ${CALL_WARNING_SECONDS:-270}
+      BACKUP_VOICE: ${BACKUP_VOICE-aura-2-andromeda-en}
       TURN_LOG_PATH: /app/logs/voice-turns.jsonl
       DEPLOYED_ENVIRONMENT: "true"
     volumes:

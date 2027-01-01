@@ -9,6 +9,7 @@ import httpx
 
 from agent.call_limits import CallLimits
 from agent.config import AgentSettings
+from agent.escalation import AFTER_HANDOFF
 from agent.llm import Say
 from agent.scripted_llm import ScriptedLLM
 from agent.text_mode import TextCall, open_text_call
@@ -130,7 +131,7 @@ def test_no_warning_once_the_call_is_with_staff(backend: httpx.Client, clock: Fa
     clock.advance(timedelta(seconds=280))
 
     assert call.time_check() == []
-    assert call.hear("hello") == []  # staff have the Call, as before
+    assert call.hear("hello") == [AFTER_HANDOFF]  # staff have the Call, as before
 
 
 def test_a_call_without_limits_is_unbounded(backend: httpx.Client, clock: FakeClock) -> None:

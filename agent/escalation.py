@@ -14,6 +14,7 @@ MAX_FAILURES_PER_STEP = 2
 MAX_NUMBER_ASKS = 2
 
 HUMAN_REASON = "caller asked for a human"
+CALLBACK_REASON = "caller accepted a callback from staff"
 TOO_SOON_REASON = "wanted an Appointment sooner than 2 hours ahead"
 IDENTIFICATION_STEP = "identify_patient"
 
@@ -42,6 +43,7 @@ def forced_kind(reason: str) -> str | None:
         reason
         in (
             TOO_SOON_REASON,
+            CALLBACK_REASON,
             failed_twice_reason(IDENTIFICATION_STEP),
             DURATION_REASON,
             RECORDING_OBJECTION_REASON,
@@ -80,6 +82,11 @@ ASK_NUMBER = (
 )
 ASK_NUMBER_AGAIN = "I didn't catch a phone number. What number should our staff ring you on?"
 CALLBACK_SPEECH = "Thank you. I've passed this to our staff and they will call you back."
+# For a Caller who goes on talking once staff have the Call.
+AFTER_CALLBACK = (
+    "Our staff will help you with that when they call back. You can hang up now. Goodbye."
+)
+AFTER_HANDOFF = "A member of our staff will help you with that. Please hold."
 CALLBACK_NO_NUMBER_SPEECH = (
     "I've passed this to our staff, but without a number they won't be able to call you back."
 )
@@ -103,6 +110,17 @@ def asks_for_human(text: str) -> bool:
     lowered = re.sub(r"[^a-z' ]", " ", text.casefold().replace("'", ""))
     lowered = " ".join(lowered.split())
     return any(pattern.search(lowered) for pattern in _ASKS_FOR_HUMAN)
+
+
+_CALLBACK = re.compile(r"\b(call|ring|phone)(ing)? you back\b|\bcall ?-?back\b", re.IGNORECASE)
+
+
+def offers_callback(speech: str) -> bool:
+    """Did the LLM offer a staff callback in its own words? "Feel free to call back" is not one."""
+    said = re.sub(
+        r"\b(you can|can|to|just|please|and) (call|ring) back\b", " ", speech, flags=re.IGNORECASE
+    )
+    return _CALLBACK.search(said) is not None
 
 
 def usable_phone(raw: str | None) -> str | None:

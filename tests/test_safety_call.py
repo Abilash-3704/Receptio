@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from agent.call_state import Offer
+from agent.escalation import AFTER_HANDOFF
 from agent.llm import Say, UseTool
 from agent.safety import EMERGENCY_SCRIPT, EMERGENCY_SCRIPT_VERSION, URGENT_HANDOFF_SPEECH
 from agent.scripted_llm import ScriptedLLM
@@ -182,7 +183,7 @@ def test_an_urgent_case_mid_booking_releases_the_hold_and_books_nothing(
     call.hear("Actually my tooth is cracked and the pain is unbearable")
 
     assert not hold_blocks_time(backend, offer)
-    assert call.hear("so can I take the 10 o'clock?") == []
+    assert call.hear("so can I take the 10 o'clock?") == [AFTER_HANDOFF]
     assert [t.name for t in call.tool_calls] == ["check_availability", "place_hold"]
 
 
@@ -190,7 +191,7 @@ def test_an_emergency_after_a_plain_handoff_still_hears_the_script(backend: http
     set_clinic(backend, "open")
     call = open_text_call(backend, llm=ScriptedLLM([]))
     call.hear("Let me talk to a human")
-    assert call.hear("hello?") == []  # with staff now
+    assert call.hear("hello?") == [AFTER_HANDOFF]  # with staff now
 
     heard = call.hear("I can't breathe")
 

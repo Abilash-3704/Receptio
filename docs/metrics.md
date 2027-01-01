@@ -29,9 +29,20 @@ The first target (p50 < 800 ms, p95 < 1500 ms) was written before anything was m
 
 The silence window (about 0.55 s) and speech synthesis (about 0.1 s) leave 150 ms of an 800 ms budget for the model. One request measured about 2 s on Sonnet and 0.95 s on Haiku. The old target could not be met without giving up the guards, and correctness is what this project is for.
 
-The new target is a judgement, not a standard: about one fast-model request plus the fixed costs. It is **not met today**. The latest log (call 20, 12 turns, too few to be a distribution) has p50 2119 ms and p95 4602 ms, about 2.7 s and 5.2 s once the silence is added back.
+The new target is a judgement, not a standard: about one fast-model request plus the fixed costs. The first-audio target is **not met today**; see the first table below.
 
 ## Measured results
+
+### Voice latency with the fast model planning (Calls 29 to 34, 2026-12-31 and 2027-01-01): one of four met
+
+All six local Calls made with `LLM_FAST_PLANNING=true` (Haiku 5.5), including one cut short when the Cartesia credits ran out. Figures include the 0.55 s silence window.
+
+| Measure | n | p50 | Target | p95 | Target |
+|---|---|---|---|---|---|
+| First audio | 49 | 2036 ms | < 1500, missed | 3499 ms | < 3000, missed |
+| Answer after a lookup | 36 | 2864 ms | < 3000, met | 5209 ms | < 5000, missed by 0.2 s |
+
+Limits: one caller, one laptop, and the code changed between Calls. The last two Calls alone (33 and 34) look better (first audio 1932 / 2898 ms, n=21), but that is too few turns to claim an improvement. The default setting is still Sonnet planning, which is slower: 2.25 s and 4.4 s for first audio on Calls 21 and 22.
 
 ### Voice latency, first browser run (2026-10-31): target NOT met
 

@@ -166,11 +166,11 @@ HARNESS = Path(__file__).parent / "web_page_harness.js"
 PAGE = Path(__file__).parents[1] / "voice" / "web" / "index.html"
 
 
-def run_page(status: int, body: Json) -> Json:
+def run_page(status: int, body: Json, then: str = "") -> Json:
     """Run the page's own script under node with a stub DOM, click Start call, and report the
     button and notice. No browser: this checks the logic, not how the page looks."""
     result = subprocess.run(
-        [str(NODE), str(HARNESS), str(PAGE), str(status), json.dumps(body)],
+        [str(NODE), str(HARNESS), str(PAGE), str(status), json.dumps(body), then],
         capture_output=True,
         text=True,
         check=True,
@@ -198,3 +198,23 @@ def test_a_transient_failure_keeps_the_button_usable_and_says_what_happened() ->
     assert state["buttonDisabled"] is False
     assert "Try again in a moment." in state["statusText"]
     assert state["noticeHidden"] is True
+
+
+@pytest.mark.skipif(NODE is None, reason="needs node")
+@pytest.mark.parametrize(
+    ("then", "notice"),
+    [
+        ("voice_unavailable", "voice service is not working"),
+        ("no_answer", "did not answer"),
+        ("ended", None),  # a normal goodbye needs no explanation
+    ],
+)
+def test_the_page_says_why_a_call_ended_when_it_was_not_a_goodbye(
+    then: str, notice: str | None
+) -> None:
+    state = run_page(200, {"url": "ws://x", "token": "t"}, then)
+
+    assert state["statusText"] == "Call ended."
+    assert state["buttonDisabled"] is False  # they can call again
+    assert state["noticeHidden"] is (notice is None)
+    assert (notice or "") in state["noticeText"]

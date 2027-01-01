@@ -2,15 +2,17 @@
 state machine decides what is allowed. Writes carry deterministic Idempotency-Keys, so a retried
 tool call can never create a second Appointment."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 import httpx
 
+from agent.agreement import CLEAR_YES_PROMPT
 from agent.availability_search import AvailabilitySearch
 from agent.call_state import CallState, HoldInfo, KnownAppointment
-from agent.escalation import TOO_SOON_REASON
+from agent.escalation import TOO_SOON_REASON, usable_phone
 from agent.faq import NO_ANSWER_REASON, NO_ANSWER_SPEECH
 from agent.llm import ToolSpec
 from agent.safety import EMERGENCY, URGENT
@@ -313,7 +315,7 @@ class ToolBox:
 
         now = self._clock().astimezone(CLINIC_TZ)
         try:
-            resolution = resolve(when or date or "", now)
+            resolution = resolve(self._with_the_day(when or date or ""), now)
         except OverflowError:  # "in 9999999 days": past the last date there is
             resolution = Resolution(unparsed=True)
         if resolution.unparsed:
@@ -348,6 +350,20 @@ class ToolBox:
             return ToolResult(False, search.facts)
         return ToolResult(True, {**search.facts, "offered": [o.label for o in search.offers]})
 
+    def _with_the_day(self, when: str) -> str:
+        """ "The same day, in the afternoon": the day is the Appointment being moved, or else the
+        one last offered. Code knows which; the LLM is told never to work out a date."""
+        state = self._state
+        anchor = None
+        if state.rescheduling and state.target is not None:
+            anchor = state.target.start
+        elif state.offers:
+            anchor = state.offers[0].start
+        if anchor is None:
+            return when
+        day = anchor.astimezone(CLINIC_TZ).date().isoformat()
+        return re.sub(r"\b(the )?(same|that) day\b", day, when, flags=re.IGNORECASE)
+
     def _tool_search_faq(self, question: str) -> ToolResult:
         entries: list[dict[str, str]] = self._get("/faq", params={"q": question})
         if not entries:
@@ -360,8 +376,16 @@ class ToolBox:
 
     def _tool_record_patient(self, name: str, phone: str) -> ToolResult:
         remember_name(name)  # removed from this process's log output from now on
-        self._state.patient_name = name.strip()
-        self._state.patient_phone = phone.strip()
+        state = self._state
+        if usable_phone(phone) is None:
+            # Said now, not after the read-back, when the backend would refuse it.
+            return ToolResult(
+                False, {"error": "that is not a full phone number (10 to 15 digits): ask again"}
+            )
+        details = (name.strip(), phone.strip())
+        if state.read_back_agreed and details != (state.patient_name, state.patient_phone):
+            state.read_back_agreed = False  # the yes was to other details: read back again
+        state.patient_name, state.patient_phone = details
         return ToolResult(True)
 
     def _tool_identify_patient(self, name: str, phone: str) -> ToolResult:
@@ -405,6 +429,7 @@ class ToolBox:
         state.awaiting_cancel_answer = True
         state.cancel_agreed = False
         speech = f"Just to check: you'd like to cancel your {state.target.label}. Is that right?"
+        state.read_back_speech = speech
         return ToolResult(True, speak=speech)
 
     def _tool_cancel_appointment(self) -> ToolResult:
@@ -480,7 +505,14 @@ class ToolBox:
                 f"{state.hold.offer.label}. We'll message {state.patient_phone}. "
                 "Is that all correct?"
             )
+        state.read_back_speech = speech
         return ToolResult(True, speak=speech)
+
+    def _ask_for_a_clear_yes(self) -> str:
+        """Short: the details were read out a moment ago and still stand."""
+        what = "move the appointment" if self._state.rescheduling else "book it"
+        self._state.asked_for_clear_yes = True
+        return f"{CLEAR_YES_PROMPT} Shall I {what}?"
 
     def _tool_confirm_appointment(self) -> ToolResult:
         state = self._state
@@ -492,9 +524,12 @@ class ToolBox:
         if not state.read_back_agreed:
             # ADR-0001: only the state machine records the "yes". Without it the backend is
             # not even asked.
+            # If they were asked and the answer was unclear, code asks again: the LLM explained the
+            # refusal to a Caller ("the read-back hasn't been registered on my side yet").
             return ToolResult(
                 False,
                 {"error": "the Caller has not agreed to the read-back; read it back and wait"},
+                speak=self._ask_for_a_clear_yes() if state.awaiting_read_back_answer else None,
                 refused=True,
             )
         # A reschedule Hold keeps the original Patient, and the backend still wants that Patient

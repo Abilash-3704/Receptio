@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Runs run.py in CareCall-Bench's environment. `bench test` runs the adapter's tests and
+# `bench compare` reports two runs side by side; both are free.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+export CARECALL_DIR="${CARECALL_DIR:-$here/../../.benchmarks/carecall-bench}"
+export PYTHONWARNINGS="${PYTHONWARNINGS:-ignore}" LOGURU_LEVEL="${LOGURU_LEVEL:-ERROR}"
+python="$CARECALL_DIR/.venv/bin/python"
+[ -x "$python" ] || { echo "Run benchmarks/carecall/setup.sh first."; exit 2; }
+if [ "${1:-}" = "test" ]; then
+  shift
+  exec "$python" -m pytest -q -c /dev/null --rootdir "$here" "$here" "$@"
+fi
+if [ "${1:-}" = "compare" ]; then
+  shift
+  exec "$python" "$here/compare.py" "$@"
+fi
+exec "$python" "$here/run.py" "$@"

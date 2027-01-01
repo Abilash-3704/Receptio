@@ -70,11 +70,18 @@ class CallState:
     # Why a Callback Request was offered (the request was sooner than the booking window allows).
     # Taken up only if the Caller's next answer is a plain yes.
     callback_offer: str | None = None
+    # The LLM offered one in its own words on the last turn. Taken up only if the Caller asks for
+    # it in words: a bare yes may answer something else it said.
+    callback_mentioned: bool = False
     # The duration cap (agent/call_limits.py): the warning was given / the Call was closed.
     limit_warned: bool = False
     limit_reached: bool = False
     awaiting_read_back_answer: bool = False
+    # Code just asked "Shall I book it?" after an unclear answer; true for the next turn only.
+    asked_for_clear_yes: bool = False
     read_back_agreed: bool = False
+    # The read-back the Caller is answering (a booking, a move or a cancellation), word for word.
+    read_back_speech: str = ""
     appointment_id: int | None = None
     # The Hold that became the Confirmed Appointment above: a second confirm of it is a success.
     confirmed_hold_id: int | None = None
@@ -92,6 +99,7 @@ class CallState:
     # been passed to staff, and the reason held while waiting for a number to ring back.
     failures: dict[str, int] = field(default_factory=lambda: {})
     escalated: bool = False
+    escalation_kind: str | None = None  # handoff or callback_request, once the Caller was told
     callback_reason: str | None = None
     number_asks: int = 0
     # FAQ (agent/faq.py): facts looked up this Call, the only prices and clock times the agent may

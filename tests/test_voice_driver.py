@@ -223,3 +223,18 @@ def test_a_reschedule_opens_with_one_phrase_not_silence_and_not_two(
 
     assert heard[0] == ["One moment."]
     assert len(heard) == 2 and heard[1][0].startswith("I can do Tuesday")
+
+
+def test_a_list_of_times_is_spoken_without_its_numbers_and_with_pauses() -> None:
+    from voice.driver import split_sentences
+
+    reply = (
+        "I have two times:\n\n1. 9:00 AM with Dr. Rao\n2. **11:45 AM** with Dr. Shetty\n\nWhich?"
+    )
+
+    assert split_sentences(reply) == [
+        "I have two times: 9:00 AM with Doctor Rao.",
+        "11:45 AM with Doctor Shetty.",
+        "Which?",
+    ]
+    assert split_sentences("") == []

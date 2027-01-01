@@ -53,6 +53,9 @@ def _rule(pattern: str) -> re.Pattern[str]:
 
 
 _NOSE = r"(?! (through|out of) (my |his |her )?nose)"
+# A symptom the Caller rules out ("no chest pain, just a check-up"). Only a word right before it
+# counts, so "it's not just chest pain" and "No, chest pain" still fire.
+_RULED_OUT = r"(?<!\bno )(?<!\bnot )(?<!\bwithout )(?<!\bdont have )(?<!\bdont have any )"
 _BREATHE = r"(breathe|breathing|breath)"
 
 # (level, pattern, negatable). `negatable`: a "no"/"not"/"nothing" just before the match cancels
@@ -78,7 +81,7 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
     (
         EMERGENCY,
         _rule(
-            r"\b(short of breath|shortness of breath|gasping|gasp for|choking|choke[sd]?|suffocat\w*|wheezing)\b"
+            rf"{_RULED_OUT}\b(short of breath|shortness of breath|gasping|gasp for|choking|choke[sd]?|suffocat\w*|wheezing)\b"
         ),
         False,
     ),
@@ -206,7 +209,7 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
     (
         EMERGENCY,
         _rule(
-            r"\b(heart attack|chest pain|pain in (my|his|her) chest|chest (tightness|pressure)|cardiac arrest)\b"
+            rf"{_RULED_OUT}\b(heart attack|chest pain|pain in (my|his|her) chest|chest (tightness|pressure)|cardiac arrest)\b"
         ),
         False,
     ),
@@ -321,7 +324,17 @@ _RULES: list[tuple[str, re.Pattern[str], bool]] = [
         ),
         True,
     ),
-    (URGENT, _rule(r"\b(urgent|urgently|same day|emergency appointment)\b"), True),
+    # Asking to be seen today, not the words alone: "the same day, a different time" is a Caller
+    # moving an Appointment (a real Call was passed to staff for saying it).
+    (
+        URGENT,
+        _rule(
+            r"\bsame day (treatment|appointment|visit|care|service|slot|booking|emergency)\b"
+            r"|\b(need|seen|see me|treated) (a |on the |the )?same day\b(?! (but|at|different|or|as)\b)"
+        ),
+        True,
+    ),
+    (URGENT, _rule(r"\b(urgent|urgently|emergency appointment)\b"), True),
 ]
 
 
@@ -330,6 +343,12 @@ def _negated(words: list[str], start_word: int) -> bool:
     if "|" in window:
         window = window[len(window) - 1 - window[::-1].index("|") + 1 :]
     return any(word in _NEGATIONS for word in window)
+
+
+# "She isn't having any trouble breathing": the symptom is ruled out, however far back the "not" is.
+_NOT_ANY = re.compile(
+    r"\b(no|not|isnt|arent|wasnt|dont|doesnt|didnt|hasnt|havent|without) (\w+ ){0,2}any $"
+)
 
 
 def detect(text: str) -> str | None:
@@ -342,7 +361,10 @@ def detect(text: str) -> str | None:
         if level in found:
             continue
         for match in pattern.finditer(normalised):
-            start_word = len(normalised[: match.start()].split())
+            before = normalised[: match.start()]
+            if _NOT_ANY.search(before):
+                continue
+            start_word = len(before.split())
             if negatable and _negated(words, start_word):
                 continue
             found.add(level)

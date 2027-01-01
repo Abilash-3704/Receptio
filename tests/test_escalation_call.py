@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
+from agent.escalation import AFTER_HANDOFF
 from agent.llm import Say, UseTool
 from agent.scripted_llm import ScriptedLLM
 from agent.text_mode import open_text_call
@@ -108,7 +109,7 @@ def test_after_an_escalation_the_agent_no_longer_handles_the_call(backend: httpx
     call = open_text_call(backend, llm=ScriptedLLM([]))
     call.hear("Let me talk to a human")
 
-    assert call.hear("Hello? Can I book a cleaning?") == []
+    assert call.hear("Hello? Can I book a cleaning?") == [AFTER_HANDOFF]
     assert len(escalations(backend)) == 1
 
 

@@ -22,6 +22,36 @@ baseline.
 
 ## Entries
 
+### 2027-01-01  Call 32: "Yes. It's correct." is a yes; a backup voice; the page says why a Call ended
+- Change, all in code: (1) The yes check no longer depends on where the recogniser puts a full stop: "Yes. It's correct.", "Yes, it's correct" and "Yes it's correct" are judged the same way. "Please go ahead and book it" is a yes too. "Okay" and "sure" are a yes only straight after "Shall I book it?". A yes followed by a doubt, a question or a different detail is still refused. (2) When Cartesia cannot speak, Deepgram does (`BACKUP_VOICE`, `voice/speech.py`). (3) When neither voice works, or the agent does not answer within 20 seconds, the page says so instead of only "Call ended."
+- Eval result: scripted gate passes. Not evaluated with a real model. The backup voice was tested with stand-in voices, not with the real providers.
+- Decision: kept.
+
+### 2026-12-31  Call 31: "That's good" is a yes; code asks again when the answer is unclear; lists are spoken without numbers
+- Change, all in code: "That's good.", "That's right.", "Sounds good." answer a read-back. When the LLM tries to confirm on an unclear answer, code says "Sorry, I just need a clear yes or no. Shall I book it?" instead of leaving the LLM to explain ("The read-back hasn't been registered on my side yet"). List numbers and bold marks are removed from speech and each line ends in a pause.
+- Eval result: scripted gate passes. Not evaluated with a real model.
+- Decision: kept. Open: the Call disconnected right after the second yes; the cause is not known.
+
+### 2026-12-31  Faults heard on real Calls (26 to 28)
+- Change, all in code: (1) "same day" alone is no longer an Urgent Case, so "the same day or a different time?" in a reschedule is not passed to staff; asking to be seen the same day still is. (2) "The same day" now means the day of the Appointment being moved, or the day last offered. (3) Identification ignores spacing and punctuation in a name and the country code of a number; every letter and the last ten digits must still match. (4) A day the agent could not read twice in one turn counts as one failure, not two. (5) Once staff have the Call the agent says so instead of going silent, except after an Emergency.
+- Eval result: scripted gate passes. Not evaluated with a real model.
+- Decision: kept. Open: a name heard with a different spelling ("Abhilash" for "Abilash") still fails identification.
+
+### 2026-12-31  Haiku planning re-evaluated; details changed after the yes; callbacks the LLM offers
+- Change: call flow in code. (1) A name or number changed after the read-back was agreed cancels that agreement, so the new details are read back. (2) A phone number of the wrong length is refused when it is given, not after the read-back. (3) When the LLM offers a staff callback in its own words and the Caller asks for it, the code records one; before, the agent then said it could not. (4) "Yes, I confirm that..." is a yes. `LLM_FAST_PLANNING` now reaches the voice worker through Compose; the default is still false.
+- Eval result: Sonnet planning 29 of 31, Haiku planning 29 of 31 (`docs/eval-report.md`), run before these changes.
+- Decision: kept, follow-up: calls with `LLM_FAST_PLANNING=true`, compared with `scripts/latency_summary`.
+
+### 2026-12-31  CareCall-Bench, 99 unseen tasks; "isn't having any trouble breathing" is not an emergency
+- Change: the detector ignores a symptom ruled out with "not ... any". Found in the run below.
+- Eval result: CareCall-Bench, 99 English tasks not used while fixing, Claude Haiku 5.5, one trial: 98 passed without the guards, 95 with them (p = 0.375). One of the four losses was the detector; the score is from before this fix. No call was lost to the yes-rule or the time guard. Details: `benchmarks/carecall/README.md`.
+- Decision: kept.
+
+### 2026-12-31  a natural yes counts; saying a time is not free is allowed
+- Change: call flow in code, no prompt or model change. `agent/agreement.py` accepts "Yes, that's all correct. Thank you very much." and similar (ADR-0001, amendment). The time guard no longer withholds an unoffered time said to be unavailable ("5:45 isn't free"), and reads "9:00 to 1:00" as 1 PM. The detector ignores a symptom the Caller rules out ("no chest pain"). The simulated Caller is no longer told to answer read-backs with a short yes, which had hidden the first problem.
+- Eval result: found by a CareCall-Bench pilot (21 tasks; Claude Haiku 5.5): 21 passed without the guards, 16 with them, 3 of the 5 lost to the yes-rule. On the pilot's own transcripts the new rules accept 38 of 51 answers (10 before) and withhold 0 of 125 good replies (5 before). Those transcripts are what the fix was written from, so they are not evidence that it generalises: the 99 unused English tasks are. Scripted gate passes.
+- Decision: kept, follow-up: the 99-task run, then `--mode simulated`.
+
 ### 2026-12-31  `report_emergency` tool and a safety rule in the prompt; guards check the day
 - Change: the prompt opens its rules with one on safety, and the LLM gets a `report_emergency` tool (level `emergency` or `urgent_case`) for what the rule-based detector misses. The script, Escalation and Hold release stay code. The detector gained rules for phrases it was seen to miss, a few in Hinglish. The output guard now withholds an offered time said with a day it was not offered for, and reads times written in words.
 - Eval result: not evaluated with a real model. Scripted gate passes (105 of 105 core, 0 wrong times). To check in a simulated run: that the model calls the tool for missed Emergencies, that it does not call it for ordinary talk, and that the stricter guard does not cause many withheld replies (each costs one more model request).

@@ -49,6 +49,8 @@ class SpokenTime:
     minute: int
     # The days it may belong to; empty when none was said in the same sentence.
     days: tuple[DayRef, ...] = ()
+    # Said to be NOT open ("5:45 isn't free"): nothing is offered, so nothing can be invented.
+    unavailable: bool = False
 
     @classmethod
     def of(cls, moment: datetime) -> "SpokenTime":
@@ -61,7 +63,7 @@ class SpokenTime:
 
     def supported_by(self, allowed: Iterable["SpokenTime"]) -> bool:
         """Is this one of the allowed times, on a day it was allowed for?"""
-        return any(
+        return self.unavailable or any(
             self.clock == a.clock
             and (
                 not self.days
@@ -171,7 +173,11 @@ def _find_times(text: str) -> list[tuple[int, int, int, int]]:
             hour = int(m["hour"]) % 12 + (12 if m["meridiem"] == "pm" else 0)
             add(m, hour, int(m["minute"] or 0))
         else:
-            add(m, int(m["h24"]), int(m["m24"]))
+            hour = int(m["h24"])
+            # "4:30" with no am or pm is the afternoon here, as for spoken times; "04:30" is not.
+            if 1 <= hour <= 8 and not m["h24"].startswith("0"):
+                hour += 12
+            add(m, hour, int(m["m24"]))
     for m in take(_OCLOCK):
         add(m, _hour24(_number(m["h"]), m["mer"], m["part"]), 0)
     for m in take(_HOUR_MINUTE):
@@ -196,6 +202,11 @@ _DAY = re.compile(
     rf"|\b(?:(?P<wd2>{_WEEKDAY}),? )?(?P<m2>{_MONTH}) (?:the )?(?P<d2>\d{{1,2}}){_NTH}\b(?!:)"
     rf"|\b(?P<wd3>{_WEEKDAY})(?:,? the (?P<d3>\d{{1,2}}){_NTH})?\b"
     r"|\b(?P<rel>day after tomorrow|today|tomorrow)\b"
+)
+_CLAUSE_END = re.compile(r",|;|[.!?](?=\s|$)|\n|\bbut\b|\bso\b|\bhowever\b")
+_NOT_OPEN = re.compile(
+    r"\b(not (free|available|open|possible)|isnt|arent|unavailable|taken|(already|fully) booked"
+    r"|theres no|there is no|(have|has) no|(dont|doesnt) have|no longer|cant (do|offer))\b"
 )
 _AHEAD = {"today": 0, "tomorrow": 1, "day after tomorrow": 2}
 _SENTENCE_END = re.compile(r"[.!?;](?=\s|$)|\n")
@@ -229,6 +240,9 @@ def spoken_times_in(text: str, today: date | None = None) -> list[SpokenTime]:
     text = _normalise(text)
     breaks = [m.start() for m in _SENTENCE_END.finditer(text)]
     days = _find_days(text, today)
+    # The comma in "Friday, 27 November" does not end a clause.
+    clause_text = _DAY.sub(lambda m: m[0].replace(",", " "), text)
+    clauses = [0, *(m.end() for m in _CLAUSE_END.finditer(clause_text)), len(text)]
     out: list[SpokenTime] = []
     for start, end, hour, minute in _find_times(text):
         low = max((b for b in breaks if b < start), default=-1)
@@ -242,8 +256,17 @@ def spoken_times_in(text: str, today: date | None = None) -> list[SpokenTime]:
             chosen = before[-1][2]
         elif after:
             chosen = after[0][2]
-        out.append(SpokenTime(hour, minute, () if chosen is None else (chosen,)))
+        clause = clause_text[
+            max(c for c in clauses if c <= start) : min(c for c in clauses if c >= end)
+        ]
+        refused = _NOT_OPEN.search(clause) is not None
+        out.append(SpokenTime(hour, minute, () if chosen is None else (chosen,), refused))
     return out
+
+
+def days_in(text: str, today: date | None = None) -> list[DayRef]:
+    """Every day named in `text`."""
+    return [ref for _, _, ref in _find_days(_normalise(text), today)]
 
 
 def clock_times_in(text: str) -> list[tuple[int, int]]:

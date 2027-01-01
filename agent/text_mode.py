@@ -15,13 +15,17 @@ from typing import Any, Literal
 
 import httpx
 
+from agent.agreement import agrees, is_explicit_yes
 from agent.call_limits import CLOSING_SPEECH, DURATION_REASON, CallLimits
 from agent.call_state import CallState
 from agent.escalation import (
+    AFTER_CALLBACK,
+    AFTER_HANDOFF,
     ASK_AGAIN_AFTER_DROPOUT,
     ASK_NUMBER,
     ASK_NUMBER_AGAIN,
     CALLBACK_NO_NUMBER_SPEECH,
+    CALLBACK_REASON,
     CALLBACK_SPEECH,
     DROPPED_REASON,
     ESCALATION_UNAVAILABLE,
@@ -39,6 +43,7 @@ from agent.escalation import (
     asks_for_human,
     failed_twice_reason,
     forced_kind,
+    offers_callback,
     phone_in,
     unavailable_reason,
     usable_phone,
@@ -120,33 +125,6 @@ OUTCOME_UNKNOWN_TOOLS = {"confirm_appointment", "cancel_appointment"}
 class Turn:
     speaker: str
     text: str
-
-
-# An explicit yes starts with an affirmative and says nothing else of substance. Anything vague
-# ("uh-huh", "I guess"), hedged ("yes, but...") or a question is NOT a yes: the Caller is asked
-# again, and the LLM cannot confirm. Wrongly refusing a yes costs one more question; wrongly
-# accepting one books the wrong Appointment.
-AFFIRMATIVES = {"yes", "yeah", "yep", "yup", "correct", "absolutely", "definitely", "exactly"}
-FILLER = {
-    "please", "thanks", "thank", "you", "that", "thats", "is", "it", "right", "correct", "all",
-    "good", "works", "perfect", "sounds", "go", "ahead", "confirm", "sure", "yes", "yeah", "great",
-}  # fmt: skip
-
-
-def is_explicit_yes(text: str, action: str | None = None) -> bool:
-    """A plain yes. With `action`, the word for what the read-back asked ("cancel", "book") is
-    also allowed once, so "yes, cancel it" counts for the cancel read-back only. It must follow
-    the affirmative, and every other word must still be filler: "yes, book it" does not answer
-    a cancel read-back, and "yes, but..." or "yes, cancel it tomorrow" answer nothing."""
-    words = re.sub(r"[^a-z' ]", " ", text.casefold().replace("'", "")).split()
-    if "?" in text or not words or words[0] not in AFFIRMATIVES:
-        return False
-    allowed = FILLER | AFFIRMATIVES
-    if action is not None:
-        allowed = allowed | {action, "and"}
-        if words.count(action) > 1:
-            return False
-    return all(word in allowed for word in words)
 
 
 class TextCall:
@@ -274,6 +252,8 @@ class TextCall:
         if objection:
             self._recording = False  # the objection itself is not stored either
         self.say("caller", caller_text)
+        # Holds for this answer only: a later "okay" may be about something else.
+        asked_plainly, self._state.asked_for_clear_yes = self._state.asked_for_clear_yes, False
         # Safety first, in code, on every turn: before any other state and before the LLM.
         level = detect(caller_text)
         if level == EMERGENCY:
@@ -281,7 +261,7 @@ class TextCall:
         if level == URGENT and self._state.safety_level is None:
             return self._urgent(caller_text)
         if self._state.escalated:
-            return []  # the Call is with staff now
+            return self._with_staff()
         self._state.asr_dropouts = 0  # the Caller was heard
         if self._state.callback_reason is not None:
             return self._take_callback_number(caller_text)
@@ -303,13 +283,20 @@ class TextCall:
                 return self._escalate(reason)
             if declines_callback(caller_text):
                 state.callback_offer = None
+        mentioned, state.callback_mentioned = state.callback_mentioned, False
+        if mentioned and not state.awaiting_read_back_answer and accepts_callback(caller_text):
+            return self._escalate(CALLBACK_REASON)
         if asks_for_medical_advice(caller_text):
             state.callback_offer = MEDICAL_REASON
             medical: list[str] = []
             self._speak(MEDICAL_SPEECH, medical)
             return medical
         spoken: list[str] = []
-        if is_explicit_yes(caller_text, "book" if state.awaiting_read_back_answer else None):
+        if (
+            self._agrees(caller_text, asked_plainly)
+            if state.awaiting_read_back_answer
+            else is_explicit_yes(caller_text)
+        ):
             if self._state.awaiting_read_back_answer:
                 if not self._record_read_back_agreement(spoken):
                     return spoken
@@ -320,7 +307,8 @@ class TextCall:
                 reason, self._state.callback_offer = self._state.callback_offer, None
                 return self._escalate(reason)
         if self._state.awaiting_cancel_answer:
-            self._tools.record_cancel_answer(is_explicit_yes(caller_text, "cancel"))
+            self._tools.record_cancel_answer(self._agrees(caller_text))
+        failed: set[str] = set()  # steps that failed in this Caller turn
         for _ in range(MAX_STEPS_PER_TURN):
             step = self._next_step(spoken)
             if step is None:
@@ -332,6 +320,7 @@ class TextCall:
                     # nor a tool call written out as text.
                     self._messages.append(Message("tool", json.dumps({"error": reason})))
                     continue
+                state.callback_mentioned = offers_callback(step.text)
                 self._speak(step.text, spoken)
                 return spoken
             if step.name == SAFETY_TOOL:
@@ -357,7 +346,13 @@ class TextCall:
                     spoken,
                 )
                 return spoken
-            failures = self._state.record_outcome(step.name, result.ok)
+            if result.ok or step.name != "check_availability" or step.name not in failed:
+                # Two tries at one unclear day, before the Caller has said more, are one failure.
+                failures = self._state.record_outcome(step.name, result.ok)
+            else:
+                failures = 0
+            if not result.ok:
+                failed.add(step.name)
             if failures >= MAX_FAILURES_PER_STEP:
                 return spoken + self._escalate(failed_twice_reason(step.name))
             if result.speak is not None:
@@ -389,6 +384,27 @@ class TextCall:
             self._messages.append(Message("tool", json.dumps(payload)))
         self._speak(STUCK, spoken)
         return spoken
+
+    def _with_staff(self) -> list[str]:
+        """The Call is with staff and nothing more is done here, but silence sounds broken. After an
+        Emergency nothing is added to the fixed script."""
+        kind = self._state.escalation_kind
+        if self._state.safety_level == EMERGENCY or kind is None:
+            return []
+        spoken: list[str] = []
+        self._speak(AFTER_CALLBACK if kind == "callback_request" else AFTER_HANDOFF, spoken)
+        return spoken
+
+    def _agrees(self, caller_text: str, asked_plainly: bool = False) -> bool:
+        """Did the Caller say yes to the read-back they were given?"""
+        state = self._state
+        action = "cancel" if state.awaiting_cancel_answer else "book"
+        if state.rescheduling:
+            action = "move"
+        today = self._clock().astimezone(CLINIC_TZ).date()
+        return agrees(
+            caller_text, state.read_back_speech, action, today, asked_plainly=asked_plainly
+        )
 
     def _run_and_record(self, step: UseTool, spoken: list[str]) -> ToolResult:
         """Run a tool the LLM asked for (or the core chained), and record it: timing, the list of
@@ -673,7 +689,8 @@ class TextCall:
         self._state.callback_reason = None
         if not speak:
             return []
-        if response.json()["kind"] == "handoff":
+        self._state.escalation_kind = kind = response.json()["kind"]
+        if kind == "handoff":
             speech = URGENT_HANDOFF_SPEECH if key == "urgent" else HANDOFF_SPEECH
         else:
             speech = CALLBACK_SPEECH if phone else CALLBACK_NO_NUMBER_SPEECH

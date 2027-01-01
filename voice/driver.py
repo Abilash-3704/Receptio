@@ -25,11 +25,22 @@ _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _DOCTOR = re.compile(r"\bDr\b\.?(?=\s+\w)")
 
 
+_LIST_MARK = re.compile(r"^\s*(?:\d{1,2}[.)]|[-*•])\s+")
+
+
+def for_speech(text: str) -> str:
+    """The reply as it should be said: "Doctor", no list numbers ("1. 9:00 AM" is heard as "one
+    nine AM"), no bold marks, and a pause at the end of each line."""
+    lines = [_LIST_MARK.sub("", line).strip() for line in text.replace("**", "").splitlines()]
+    lines = [line for line in lines if line]
+    ended = [line if line[-1] in ".!?,;:" else line + "." for line in lines[:-1]] + lines[-1:]
+    return _DOCTOR.sub("Doctor", " ".join(ended))
+
+
 def split_sentences(text: str) -> list[str]:
-    """The sentences to speak, with "Dr." written out. Speech only: the stored transcript keeps
-    the reply as the core wrote it. (Written out first, so "Dr." does not end a sentence.)"""
-    spoken = _DOCTOR.sub("Doctor", text.strip())
-    return [s for s in _SENTENCE_END.split(spoken) if s]
+    """The sentences to speak. Speech only: the stored transcript keeps the reply as the core wrote
+    it. ("Dr." is written out first, so it does not end a sentence.)"""
+    return [s for s in _SENTENCE_END.split(for_speech(text)) if s]
 
 
 @dataclass(frozen=True)
